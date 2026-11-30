@@ -57,13 +57,44 @@ export function StoreCategories() {
 
   useEffect(() => {
     mountedRef.current = true;
-    fetchCategories();
+    const requestId = ++requestIdRef.current;
+
+    const loadCategories = async () => {
+      try {
+        const response = await categoryService.list();
+
+        if (
+          !mountedRef.current ||
+          requestId !== requestIdRef.current
+        ) {
+          return;
+        }
+
+        setCategories(
+          Array.isArray(response?.data) ? response.data : [],
+        );
+        setStatus('ready');
+      } catch (error) {
+        if (
+          !mountedRef.current ||
+          requestId !== requestIdRef.current
+        ) {
+          return;
+        }
+
+        setCategories([]);
+        setLoadError(error);
+        setStatus('error');
+      }
+    };
+
+    loadCategories();
 
     return () => {
       mountedRef.current = false;
       requestIdRef.current += 1;
     };
-  }, [fetchCategories]);
+  }, []);
 
   const handleRetry = () => {
     setStatus('loading');

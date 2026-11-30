@@ -4,6 +4,7 @@ import { isValidLocale } from '@/lib/locale';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { AdminGuard } from '@/components/auth/AdminGuard';
 import { ToastProvider } from '@/components/ui/feedback/ToastProvider';
+import { storeConfig } from '@/config/store';
 
 export async function generateStaticParams() {
   return ['en', 'ar'].map((locale) => ({ locale }));
@@ -11,10 +12,10 @@ export async function generateStaticParams() {
 
 export const metadata = {
   title: {
-    default: 'Admin | Commerce Starter',
-    template: '%s | Admin | Commerce Starter',
+    default: `Admin | ${storeConfig.name}`,
+    template: `%s | Admin | ${storeConfig.name}`,
   },
-  description: 'Admin panel for Commerce Starter.',
+  description: `Admin panel for ${storeConfig.name}.`,
 };
 
 export default async function AdminLocaleLayout({ children, params }) {

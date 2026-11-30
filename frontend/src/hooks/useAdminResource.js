@@ -1,23 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-/**
- * Shared single-record state for admin detail pages.
- *
- * State starts in `loading`, the initial fetch runs once per id/enabled change,
- * and `refresh` re-runs it with a loading skeleton (used by retry buttons).
- */
 export function useAdminResource(fetchResource, { enabled = true } = {}) {
-  const fetchRef = useRef(fetchResource);
-  const [data, setData] = useState(null);
-  const [status, setStatus] = useState('loading');
-  const [error, setError] = useState(null);
+  const [resourceState, setResourceState] = useState({
+    resource: fetchResource,
+    data: null,
+    status: 'loading',
+    error: null,
+  });
   const [reloadToken, setReloadToken] = useState(0);
-
-  useEffect(() => {
-    fetchRef.current = fetchResource;
-  }, [fetchResource]);
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -25,32 +17,79 @@ export function useAdminResource(fetchResource, { enabled = true } = {}) {
     const controller = new AbortController();
     let active = true;
 
-    fetchRef
-      .current({ signal: controller.signal })
+    fetchResource({ signal: controller.signal })
       .then((response) => {
         if (!active) return;
 
-        setData(response?.data ?? response);
-        setError(null);
-        setStatus('ready');
+        setResourceState({
+          resource: fetchResource,
+          data: response?.data ?? response,
+          status: 'ready',
+          error: null,
+        });
       })
       .catch((requestError) => {
         if (!active || requestError?.kind === 'cancelled') return;
 
-        setError(requestError);
-        setStatus('error');
+        setResourceState({
+          resource: fetchResource,
+          data: null,
+          status: 'error',
+          error: requestError,
+        });
       });
 
     return () => {
       active = false;
       controller.abort();
     };
-  }, [enabled, reloadToken]);
+  }, [enabled, fetchResource, reloadToken]);
+
+  const setData = useCallback(
+    (nextData) => {
+      setResourceState((previous) => {
+        const currentData =
+          previous.resource === fetchResource ? previous.data : null;
+
+        return {
+          resource: fetchResource,
+          data:
+            typeof nextData === 'function'
+              ? nextData(currentData)
+              : nextData,
+          status: 'ready',
+          error: null,
+        };
+      });
+    },
+    [fetchResource]
+  );
 
   const refresh = useCallback(() => {
-    setStatus('loading');
-    setReloadToken((token) => token + 1);
-  }, []);
+    setResourceState({
+      resource: fetchResource,
+      data: null,
+      status: 'loading',
+      error: null,
+    });
 
-  return { data, setData, status, error, refresh };
+    setReloadToken((token) => token + 1);
+  }, [fetchResource]);
+
+  const currentState =
+    resourceState.resource === fetchResource
+      ? resourceState
+      : {
+          data: null,
+          status: 'loading',
+          error: null,
+        };
+
+  return {
+    data: currentState.data,
+    setData,
+    status: currentState.status,
+    error: currentState.error,
+    refresh,
+  };
 }

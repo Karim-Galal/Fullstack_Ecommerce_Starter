@@ -116,11 +116,30 @@ export function CatalogPage() {
   const [draftFilters, setDraftFilters] = useState(() =>
     getDraftFilters(filters),
   );
-  const [searchDraft, setSearchDraft] = useState(filters.search || '');
+  const currentSearch = filters.search || '';
+
+  const [searchDraftState, setSearchDraftState] = useState(() => ({
+    source: currentSearch,
+    value: currentSearch,
+  }));
+
+  const searchDraft =
+    searchDraftState.source === currentSearch
+      ? searchDraftState.value
+      : currentSearch;
+
+  const setSearchDraft = (value) => {
+    setSearchDraftState({
+      source: currentSearch,
+      value,
+    });
+  };
   const mountedRef = useRef(false);
   const addingRef = useRef(new Set());
   const previousOverflowRef = useRef('');
   const closeAndApplyRef = useRef(null);
+  
+ 
 
   useEffect(() => {
     mountedRef.current = true;
@@ -130,9 +149,6 @@ export function CatalogPage() {
     };
   }, []);
 
-  useEffect(() => {
-    setSearchDraft(filters.search || '');
-  }, [filters.search]);
 
   useEffect(() => {
     let cancelled = false;
@@ -237,25 +253,30 @@ export function CatalogPage() {
     setIsFiltersOpen(true);
   };
 
-  const applyDraftFilters = (draft = draftFilters) => {
-    resetToFirstPage(
-      {
-        category_id: draft.category_id || undefined,
-        collection_id: draft.collection_id || undefined,
-        min_price: draft.min_price || undefined,
-        max_price: draft.max_price || undefined,
-        in_stock: draft.in_stock ? '1' : undefined,
-      },
-      filters,
-    );
-  };
+  const applyDraftFilters = useCallback(
+    (draft = draftFilters) => {
+      resetToFirstPage(
+        {
+          category_id: draft.category_id || undefined,
+          collection_id: draft.collection_id || undefined,
+          min_price: draft.min_price || undefined,
+          max_price: draft.max_price || undefined,
+          in_stock: draft.in_stock ? '1' : undefined,
+        },
+        filters,
+      );
+    },
+    [draftFilters, filters, resetToFirstPage],
+  );
 
-  const closeAndApply = () => {
+  const closeAndApply = useCallback(() => {
     applyDraftFilters();
     setIsFiltersOpen(false);
-  };
+  }, [applyDraftFilters]);
 
-  closeAndApplyRef.current = closeAndApply;
+  useEffect(() => {
+    closeAndApplyRef.current = closeAndApply;
+  }, [closeAndApply]);
 
   const handleClearFilterFields = () => {
     const clearedDraft = {
@@ -415,7 +436,7 @@ export function CatalogPage() {
             <Search
               size={18}
               aria-hidden="true"
-              className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-text-tertiary"
+              className="pointer-events-none absolute inset-s-3 top-1/2 -translate-y-1/2 text-text-tertiary"
             />
             <input
               type="search"
@@ -423,7 +444,7 @@ export function CatalogPage() {
               onChange={(event) => setSearchDraft(event.target.value)}
               placeholder={t('searchPlaceholder')}
               aria-label={t('searchPlaceholder')}
-              className="h-11 w-full rounded-xl border border-border bg-surface-elevated ps-10 pe-3 text-sm text-text-primary placeholder:text-text-tertiary outline-none transition-colors focus:border-transparent focus:ring-2 focus:ring-primary sm:w-[280px]"
+              className="h-11 w-full rounded-xl border border-border bg-surface-elevated ps-10 pe-3 text-sm text-text-primary placeholder:text-text-tertiary outline-none transition-colors focus:border-transparent focus:ring-2 focus:ring-primary sm:w-70"
             />
           </form>
 
@@ -439,7 +460,7 @@ export function CatalogPage() {
             {FILTER_FIELD_KEYS.some((key) => filters[key]) && (
               <span
                 aria-hidden="true"
-                className="absolute end-2 top-2 size-2 rounded-full bg-primary"
+                className="absolute inset-e-2 top-2 size-2 rounded-full bg-primary"
               />
             )}
           </button>
@@ -467,7 +488,7 @@ export function CatalogPage() {
 
         {isFiltersOpen && (
           <div
-            className="fixed inset-0 z-[var(--z-modal-backdrop)] flex items-stretch justify-end bg-black/45 p-0 backdrop-blur-[2px] rtl:justify-start sm:items-center sm:justify-center sm:p-6" 
+            className="fixed inset-0 z-[(--z-modal-backdrop)] flex items-stretch justify-end bg-black/45 p-0 backdrop-blur-[2px] rtl:justify-start sm:items-center sm:justify-center sm:p-6" 
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) closeAndApply();
             }}
