@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 
+
 export default function LoginForm({
   email,
   password,
@@ -45,8 +46,8 @@ export default function LoginForm({
             name="email"
             type="email"
             value={email}
-            onChange={onEmailChange}
-            placeholder={t('email')}
+            onChange={(e) => onEmailChange(e.target.value)}
+            placeholder={t('emailPlaceholder')}
             autoComplete="email"
             required
           />
@@ -57,10 +58,10 @@ export default function LoginForm({
               name="password"
               type={showPassword ? 'text' : 'password'}
               value={password}
-              onChange={onPasswordChange}
-              placeholder={t('password')}
+              onChange={(e) => onPasswordChange(e.target.value)}
+              placeholder={t('passwordPlaceholder')}
               autoComplete="current-password"
-              className="pr-10"
+              // className="pr-10"
               required
             />
 
@@ -69,7 +70,7 @@ export default function LoginForm({
               onClick={() => setShowPassword((visible) => !visible)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               aria-pressed={showPassword}
-              className="absolute right-3 top-[38px] text-text-tertiary transition-colors hover:text-text-primary"
+              className="absolute inset-e-3 top-9.5 text-text-tertiary transition-colors hover:text-text-primary"
             >
               <Icon
                 name={showPassword ? 'viewOff' : 'view'}
@@ -85,7 +86,7 @@ export default function LoginForm({
                   <input
                     type="checkbox"
                     checked={Boolean(rememberMe)}
-                    onChange={onRememberMeChange}
+                    onChange={(event) => onRememberMeChange(event.target.checked)}
                     className="rounded border-border text-primary focus:ring-primary"
                   />
                   {t('rememberMe')}
@@ -149,7 +150,7 @@ export default function LoginForm({
                   d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                 />
               </svg>
-              <span>Continue with Google</span>
+              <span>{t('continueWithGoogle')}</span>
             </Button>
           </>
         )}

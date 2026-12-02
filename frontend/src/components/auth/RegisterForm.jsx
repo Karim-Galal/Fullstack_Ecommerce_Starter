@@ -38,7 +38,7 @@ export default function RegisterForm({
         </h1>
 
         <p className="mt-2 text-text-secondary">
-          Create your account
+          {t('registerSubtitle')}
         </p>
       </div>
 
@@ -57,11 +57,11 @@ export default function RegisterForm({
             type="text"
             value={formData.name}
             onChange={onChange}
-            placeholder={t('name')}
+            placeholder={t('namePlaceholder')}
             required
             autoComplete="name"
             autoFocus
-            leftIcon="user"
+            // leftIcon="user"
           />
 
           <Input
@@ -70,7 +70,7 @@ export default function RegisterForm({
             type="email"
             value={formData.email}
             onChange={onChange}
-            placeholder={t('email')}
+            placeholder={t('emailPlaceholder')}
             required
             autoComplete="email"
           />
@@ -82,10 +82,10 @@ export default function RegisterForm({
               type={showPassword ? 'text' : 'password'}
               value={formData.password}
               onChange={onChange}
-              placeholder={t('password')}
+              placeholder={t('passwordPlaceholder')}
               required
               autoComplete="new-password"
-              className="pr-10"
+              // className="pr-10"
               hint={t('passwordMinLength')}
             />
 
@@ -94,7 +94,7 @@ export default function RegisterForm({
               onClick={() => setShowPassword((visible) => !visible)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               aria-pressed={showPassword}
-              className="absolute right-3 top-[38px] text-text-tertiary transition-colors hover:text-text-primary"
+              className="absolute inset-e-3 top-9.5 text-text-tertiary transition-colors hover:text-text-primary"
             >
               <Icon
                 name={showPassword ? 'viewOff' : 'view'}
@@ -110,10 +110,10 @@ export default function RegisterForm({
               type={showPasswordConfirmation ? 'text' : 'password'}
               value={formData.passwordConfirmation}
               onChange={onChange}
-              placeholder={t('confirmPassword')}
+              placeholder={t('confirmPasswordPlaceholder')}
               required
               autoComplete="new-password"
-              className="pr-10"
+              // className="pr-10"
             />
 
             <button
@@ -127,7 +127,7 @@ export default function RegisterForm({
                   : 'Show password confirmation'
               }
               aria-pressed={showPasswordConfirmation}
-              className="absolute right-3 top-[38px] text-text-tertiary transition-colors hover:text-text-primary"
+              className="absolute inset-e-3 top-9.5 text-text-tertiary transition-colors hover:text-text-primary"
             >
               <Icon
                 name={showPasswordConfirmation ? 'viewOff' : 'view'}
@@ -182,7 +182,7 @@ export default function RegisterForm({
                   d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                 />
               </svg>
-              <span>Continue with Google</span>
+              <span>{t('continueWithGoogle')}</span>
             </Button>
           </>
         )}

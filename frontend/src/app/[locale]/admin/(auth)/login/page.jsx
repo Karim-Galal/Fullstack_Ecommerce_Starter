@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
+import { Icon } from '@/components/icons';
 import Link from 'next/link';
 import { useAuthStore, isAdminUser } from '@/stores/authStore';
 import { Button } from '@/components/ui/Button';
@@ -10,6 +11,7 @@ import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { authService } from '@/services/auth';
+import { storeConfig } from '@/config/store';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -19,6 +21,7 @@ export default function LoginPage() {
 
   const tAuth = useTranslations('auth');
   const tCommon = useTranslations('common');
+  const [showPassword, setShowPassword] = useState(false);
 
   const { setUser, setLoading, logout } = useAuthStore();
 
@@ -27,6 +30,8 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setErrorState] = useState(null);
+
+  
 
   const adminRoot = `/${locale}/admin`;
   const requestedCallback = searchParams.get('callbackUrl');
@@ -85,11 +90,11 @@ export default function LoginPage() {
         <header className="mb-8 text-center">
           <Link
             href={`/${locale}`}
-            className="mb-6 inline-block"
+            className="mb-3 inline-block"
             aria-label="Home"
           >
             <span className="text-2xl font-bold text-text-primary">
-              Commerce Starter
+              {storeConfig.name}
             </span>
           </Link>
 
@@ -130,27 +135,49 @@ export default function LoginPage() {
               required
               autoComplete="email"
               autoFocus
-              leftIcon="mail"
               disabled={isLoading}
             />
 
-            <Input
-              id="login-password"
-              label={tAuth('password')}
-              type="password"
-              name="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={
-                isArabic
-                  ? 'أدخل كلمة المرور'
-                  : 'Enter your password'
-              }
-              required
-              autoComplete="current-password"
-              leftIcon="lock"
-              disabled={isLoading}
-            />
+
+            <div className="relative">
+              <Input
+                id="login-password"
+                label={tAuth('password')}
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={
+                  isArabic
+                    ? 'أدخل كلمة المرور'
+                    : 'Enter your password'
+                }
+                required
+                autoComplete="current-password"
+                className="pe-10"
+                disabled={isLoading}
+              />
+
+              <button
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={
+                  showPassword
+                    ? tAuth('hidePassword')
+                    : tAuth('showPassword')
+                }
+                aria-pressed={showPassword}
+                disabled={isLoading}
+                className="absolute inset-e-3 top-9.5 text-text-tertiary transition-colors hover:text-text-primary"
+              >
+                <Icon
+                  name={showPassword ? 'viewOff' : 'view'}
+                  size="sm"
+                />
+              </button>
+            </div>
+
+            
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <label className="flex cursor-pointer items-center gap-2">

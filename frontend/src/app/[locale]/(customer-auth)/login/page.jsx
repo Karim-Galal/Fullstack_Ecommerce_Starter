@@ -36,6 +36,7 @@ export default function LoginPage() {
         email,
         password,
         device_name: 'web',
+        remember: rememberMe,
       });
 
       setUser(response.user);
@@ -56,7 +57,7 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-surface-sunken px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <Link href="/" className="mb-6 inline-block">
+          <Link href="/" className="mb-3 inline-block">
             <span className="text-2xl font-bold text-text-primary">
               {storeConfig.name}
             </span>
