@@ -2,15 +2,12 @@
 
 use App\Http\Middleware\EnsureFrontendRequestsAreStateful;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
-use Illuminate\Cookie\Middleware\EncryptCookies;
+
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Routing\Middleware\SubstituteBindings;
-use Illuminate\Session\Middleware\StartSession;
-use Illuminate\View\Middleware\ShareErrorsFromSession;
-use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
+
 use App\Http\Middleware\SetLocale;
 use Illuminate\Support\Facades\Lang;
 
@@ -25,11 +22,6 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->group('api', [
             SetLocale::class,
-            AuthenticateSession::class,
-            EncryptCookies::class,
-            AddQueuedCookiesToResponse::class,
-            StartSession::class,
-            ShareErrorsFromSession::class,
             SubstituteBindings::class,
             EnsureFrontendRequestsAreStateful::class,
         ]);

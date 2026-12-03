@@ -59,14 +59,15 @@ export const useAuthStore = create(
         set({ sessionStatus: 'checking' });
 
         try {
-          const user = await authService.me();
+          const response = await authService.me();
+          const user = response?.data ?? response;
 
           set({
             user,
             isAuthenticated: true,
             sessionStatus: 'authenticated',
             error: null,
-          });
+        });
 
           return 'authenticated';
         } catch (error) {

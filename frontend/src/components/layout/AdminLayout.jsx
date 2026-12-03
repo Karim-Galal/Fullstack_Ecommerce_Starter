@@ -117,6 +117,7 @@ function stripLocale(pathname, locale) {
   const localePrefix = `/${locale}`;
 
   if (pathname === localePrefix) return '/';
+
   if (pathname.startsWith(`${localePrefix}/`)) {
     return pathname.slice(localePrefix.length);
   }
@@ -158,8 +159,11 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
   const locale = useLocale();
   const tNav = useTranslations('navigation');
   const tAdmin = useTranslations('admin');
+
   const { user, hasPermission } = useAuthStore();
+
   const [collapsed, setCollapsed] = useState(false);
+
   const sidebarRef = useRef(null);
   const closeButtonRef = useRef(null);
 
@@ -172,7 +176,11 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
 
   const filteredItems = adminNavItems.filter((item) => {
     if (!item.roles.includes(user?.role)) return false;
-    if (item.permission && !hasPermission(item.permission)) return false;
+
+    if (item.permission && !hasPermission(item.permission)) {
+      return false;
+    }
+
     return true;
   });
 
@@ -202,7 +210,10 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
     if (event.shiftKey && document.activeElement === firstElement) {
       event.preventDefault();
       lastElement.focus();
-    } else if (!event.shiftKey && document.activeElement === lastElement) {
+    } else if (
+      !event.shiftKey &&
+      document.activeElement === lastElement
+    ) {
       event.preventDefault();
       firstElement.focus();
     }
@@ -215,7 +226,7 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
           type="button"
           onClick={onMobileClose}
           aria-label={tNav('closeMenu')}
-          className="fixed inset-0 z-[var(--z-modal-backdrop)] bg-black/45 backdrop-blur-[2px] md:hidden"
+          className="fixed inset-0 z-(--z-modal-backdrop) bg-black/45 backdrop-blur-[2px] md:hidden"
         />
       )}
 
@@ -228,7 +239,12 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
         aria-hidden={isMobile && !mobileOpen ? true : undefined}
         inert={isMobile && !mobileOpen ? true : undefined}
         aria-label={tNav('mainNavigation')}
-        className={`fixed inset-y-0 start-0 z-[var(--z-modal)] flex w-64 max-w-[85vw] flex-col border-e border-border bg-surface shadow-2xl transition-transform duration-300 ease-in-out md:static md:z-auto md:translate-x-0 md:shadow-none ${
+        className={`fixed inset-y-0 inset-s-0 z-(--z-modal) flex w-64 max-w-[85vw] flex-col border-e border-border bg-surface shadow-2xl
+                    transition-transform duration-300 ease-out md:transition-[width] md:duration-300 md:ease-in-out
+                    md:sticky md:top-0 md:h-screen md:self-start md:z-auto md:translate-x-0 md:shadow-none
+                    ${
+          collapsed ? 'md:w-20' : 'md:w-64'
+        } ${
           mobileOpen
             ? 'translate-x-0'
             : isRtl
@@ -236,6 +252,7 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
               : '-translate-x-full'
         }`}
       >
+        {/* Sidebar header */}
         <div className="flex h-16 items-center justify-between border-b border-border px-4">
           <span
             className={`font-bold text-xl text-text-primary ${
@@ -246,6 +263,7 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
           </span>
 
           <div className="flex items-center gap-1">
+            {/* Mobile close button */}
             <button
               ref={closeButtonRef}
               type="button"
@@ -256,6 +274,7 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
               <Icon name="close" size="md" />
             </button>
 
+            {/* Desktop collapse button */}
             <button
               type="button"
               onClick={() => setCollapsed((current) => !current)}
@@ -282,8 +301,9 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
           </div>
         </div>
 
+        {/* Navigation */}
         <nav
-          className="flex-1 space-y-1 overflow-y-auto p-4"
+          className="min-h-0 flex-1 space-y-1 overflow-y-auto p-4"
           aria-label={tNav('mainNavigation')}
         >
           {filteredItems.map((item) => {
@@ -295,6 +315,8 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
                 href={withLocale(locale, item.href)}
                 onClick={onMobileClose}
                 className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all ${
+                  collapsed ? 'md:justify-center md:px-2' : ''
+                } ${
                   active
                     ? 'bg-primary/10 text-primary'
                     : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'
@@ -307,24 +329,38 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
                   className="flex-shrink-0"
                   aria-hidden="true"
                 />
-                {!collapsed && (
-                  <span className="truncate">{tAdmin(item.label)}</span>
+
+                {(!collapsed || isMobile) && (
+                  <span className="truncate">
+                    {tAdmin(item.label)}
+                  </span>
                 )}
               </Link>
             );
           })}
         </nav>
 
+        {/* Sidebar footer */}
         <div className="border-t border-border p-4">
-          <div className="flex items-center gap-3 px-3 py-2">
-            <div className="flex size-8 flex-shrink-0 items-center justify-center rounded-full bg-primary/10">
-              <span className="text-sm font-medium text-primary">AD</span>
+          <div
+            className={`flex items-center gap-3 px-3 py-2 ${
+              collapsed && !isMobile
+                ? 'md:justify-center md:px-0'
+                : ''
+            }`}
+          >
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
+              <span className="text-sm font-medium text-primary">
+                AD
+              </span>
             </div>
-            {!collapsed && (
+
+            {(!collapsed || isMobile) && (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-text-primary">
                   {user?.name || '—'}
                 </p>
+
                 <p className="truncate text-xs text-text-tertiary">
                   {user?.role === 'master_admin'
                     ? tAdmin('roleMasterAdmin')
@@ -342,16 +378,20 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
 export function AdminHeader({
   mobileNavOpen,
   mobileToggleRef,
-  onOpenMobileNav,
+  onToggleMobileNav,
 }) {
   const pathname = usePathname();
   const locale = useLocale();
+
   const tNav = useTranslations('navigation');
   const tAdmin = useTranslations('admin');
+
   const { user, logout } = useAuthStore();
+
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   const normalizedPath = stripLocale(pathname, locale);
+
   const breadcrumbLabels = {
     admin: 'adminPanel',
     products: 'products',
@@ -370,13 +410,17 @@ export function AdminHeader({
     new: 'create',
     edit: 'edit',
   };
-  const detailSegments = { detail: 'view' };
+
+  const detailSegments = {
+    detail: 'view',
+  };
 
   const breadcrumbs = normalizedPath
     .split('/')
     .filter(Boolean)
     .map((segment, index, segments) => {
       const isLast = index === segments.length - 1;
+
       const translationKey =
         breadcrumbLabels[segment] || detailSegments[segment];
 
@@ -384,7 +428,9 @@ export function AdminHeader({
         key: segments.slice(0, index + 1).join('/'),
         label: translationKey
           ? tAdmin(translationKey)
-          : segment.charAt(0).toUpperCase() + segment.slice(1).replace(/-/g, ' '),
+          : segment
+              .charAt(0)
+              .toUpperCase() + segment.slice(1).replace(/-/g, ' '),
         isLast,
       };
     });
@@ -398,28 +444,40 @@ export function AdminHeader({
   };
 
   return (
-    <header className="sticky top-0 z-[var(--z-sticky)] h-16 border-b border-border bg-surface/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-(--z-sticky) h-16 border-b border-border bg-surface/95 backdrop-blur-sm">
       <div className="shell flex h-full items-center justify-between">
         <div className="flex min-w-0 items-center gap-4">
+          {/* Mobile navigation toggle */}
           <button
             ref={mobileToggleRef}
             type="button"
-            onClick={onOpenMobileNav}
-            className="rounded-lg p-2 text-text-secondary hover:bg-surface-hover hover:text-primary md:hidden"
-            aria-label={tNav('openMenu')}
+            onClick={onToggleMobileNav}
+            className="rounded-lg p-2 text-text-secondary transition-colors hover:bg-surface-hover hover:text-primary md:hidden"
+            aria-label={
+              mobileNavOpen
+                ? tNav('closeMenu')
+                : tNav('openMenu')
+            }
             aria-expanded={mobileNavOpen}
             aria-controls="admin-sidebar"
           >
-            <Icon name="menu" size="md" />
+            <Icon
+              name={mobileNavOpen ? 'close' : 'menu'}
+              size="md"
+            />
           </button>
 
+          {/* Breadcrumbs */}
           <nav
             className="min-w-0 overflow-hidden"
             aria-label={tAdmin('breadcrumb')}
           >
             <ol className="flex items-center gap-2">
               {breadcrumbs.map((crumb, index) => (
-                <li key={crumb.key} className="flex items-center gap-2">
+                <li
+                  key={crumb.key}
+                  className="flex items-center gap-2"
+                >
                   {index > 0 && (
                     <Icon
                       name="chevronRight"
@@ -428,6 +486,7 @@ export function AdminHeader({
                       aria-hidden="true"
                     />
                   )}
+
                   {crumb.isLast ? (
                     <span className="truncate font-medium text-text-primary">
                       {crumb.label}
@@ -443,6 +502,7 @@ export function AdminHeader({
           </nav>
         </div>
 
+        {/* Header actions */}
         <div className="flex items-center gap-3">
           <Link
             href={withLocale(locale, '/')}
@@ -453,10 +513,13 @@ export function AdminHeader({
             {tNav('shop')}
           </Link>
 
+          {/* User menu */}
           <div className="relative">
             <button
               type="button"
-              onClick={() => setUserMenuOpen((current) => !current)}
+              onClick={() =>
+                setUserMenuOpen((current) => !current)
+              }
               className="flex items-center gap-2 rounded-lg p-2 text-text-secondary transition-colors hover:bg-surface-hover hover:text-primary"
               aria-expanded={userMenuOpen}
               aria-haspopup="true"
@@ -467,6 +530,7 @@ export function AdminHeader({
                   {user?.name?.charAt(0)?.toUpperCase() || 'A'}
                 </span>
               </div>
+
               <Icon
                 name="chevronDown"
                 size="sm"
@@ -483,19 +547,25 @@ export function AdminHeader({
             )}
 
             {userMenuOpen && (
-              <div className="absolute end-0 z-50 mt-2 w-56 rounded-lg border border-border bg-surface py-2 shadow-xl animate-slide-in">
+              <div className="absolute inset-e-0 z-50 mt-2 w-56 rounded-lg border border-border bg-surface py-2 shadow-xl animate-slide-in">
                 <div className="border-b border-border px-4 py-3">
                   <p className="truncate font-medium text-text-primary">
                     {user?.name}
                   </p>
+
                   <p className="truncate text-sm text-text-tertiary">
                     {user?.email}
                   </p>
+
                   <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                    {user?.role === 'master_admin' && tAdmin('roleMasterAdmin')}
-                    {user?.role === 'staff' && tAdmin('roleStaff')}
+                    {user?.role === 'master_admin' &&
+                      tAdmin('roleMasterAdmin')}
+
+                    {user?.role === 'staff' &&
+                      tAdmin('roleStaff')}
                   </span>
                 </div>
+
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -514,19 +584,24 @@ export function AdminHeader({
 
 export function AdminLayout({ children }) {
   const isMobile = useIsMobile();
+
   const [mobileOpen, setMobileOpen] = useState(false);
+
   const mobileToggleRef = useRef(null);
 
   const closeMobileNav = useCallback(() => {
     setMobileOpen(false);
 
     if (isMobile) {
-      window.requestAnimationFrame(() => mobileToggleRef.current?.focus());
+      window.requestAnimationFrame(() => {
+        mobileToggleRef.current?.focus();
+      });
     }
   }, [isMobile]);
 
   useEffect(() => {
     const desktopQuery = window.matchMedia('(min-width: 48rem)');
+
     const closeOnDesktop = (event) => {
       if (event.matches) {
         setMobileOpen(false);
@@ -535,13 +610,16 @@ export function AdminLayout({ children }) {
 
     desktopQuery.addEventListener('change', closeOnDesktop);
 
-    return () => desktopQuery.removeEventListener('change', closeOnDesktop);
+    return () => {
+      desktopQuery.removeEventListener('change', closeOnDesktop);
+    };
   }, []);
 
   useEffect(() => {
     if (!mobileOpen) return undefined;
 
     const previousOverflow = document.body.style.overflow;
+
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event) => {
@@ -565,13 +643,21 @@ export function AdminLayout({ children }) {
         onMobileClose={closeMobileNav}
         isMobile={isMobile}
       />
+
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminHeader
           mobileNavOpen={mobileOpen}
           mobileToggleRef={mobileToggleRef}
-          onOpenMobileNav={() => setMobileOpen(true)}
+          onToggleMobileNav={() =>
+            mobileOpen
+              ? closeMobileNav()
+              : setMobileOpen(true)
+          }
         />
-        <main className="flex-1 p-6 md:p-8">{children}</main>
+
+        <main className="flex-1 p-6 md:p-8">
+          {children}
+        </main>
       </div>
     </div>
   );
