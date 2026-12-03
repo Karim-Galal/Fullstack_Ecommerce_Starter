@@ -111,16 +111,20 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
         }`}
       >
         {/* Sidebar header */}
-        <div className="flex h-16 items-center justify-between border-b border-border px-4">
+        <div
+          className={`flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border px-4 ${
+            collapsed ? 'md:justify-center md:px-0' : ''
+          }`}
+        >
           <span
-            className={`font-bold text-xl text-text-primary ${
+            className={`min-w-0 truncate font-bold text-xl text-text-primary ${
               collapsed ? 'md:hidden' : ''
             }`}
           >
             {tAdmin('adminPanel')}
           </span>
 
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {/* Mobile close button */}
             <button
               ref={closeButtonRef}

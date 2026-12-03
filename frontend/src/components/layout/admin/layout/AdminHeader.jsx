@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Icon } from '@/components/icons';
+import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { AdminUserMenu } from './AdminUserMenu';
 import { stripLocale, withLocale } from './adminNavItems';
 
@@ -21,7 +23,7 @@ export function AdminHeader({
   const normalizedPath = stripLocale(pathname, locale);
 
   const breadcrumbLabels = {
-    admin: 'adminPanel',
+    // admin: 'adminPanel',
     products: 'products',
     categories: 'categories',
     collections: 'collections',
@@ -44,35 +46,48 @@ export function AdminHeader({
   };
 
   const breadcrumbs = normalizedPath
-    .split('/')
-    .filter(Boolean)
-    .map((segment, index, segments) => {
-      const isLast = index === segments.length - 1;
+  .split('/')
+  .filter(Boolean)
+  .filter((segment, index) => !(index === 0 && segment === 'admin'))
+  .map((segment, index, segments) => {
+    const isLast = index === segments.length - 1;
 
-      const translationKey =
-        breadcrumbLabels[segment] || detailSegments[segment];
+    const translationKey =
+      breadcrumbLabels[segment] || detailSegments[segment];
 
-      return {
-        key: segments.slice(0, index + 1).join('/'),
-        label: translationKey
-          ? tAdmin(translationKey)
-          : segment
-              .charAt(0)
-              .toUpperCase() + segment.slice(1).replace(/-/g, ' '),
-        isLast,
-      };
-    });
+    return {
+      key: segments.slice(0, index + 1).join('/'),
+      label: translationKey
+        ? tAdmin(translationKey)
+        : segment
+            .charAt(0)
+            .toUpperCase() + segment.slice(1).replace(/-/g, ' '),
+      isLast,
+    };
+  });
 
   return (
-    <header className="sticky top-0 z-(--z-sticky) h-16 border-b border-border bg-surface/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-(--z-sticky) h-16 border-b border-border">
+      {/*
+        The blurred backdrop lives on an absolutely positioned sibling instead
+        of the header itself. A backdrop-filter on the header would become the
+        containing block for its fixed-position descendants (the language
+        dropdown), which offsets them by the desktop sidebar width and pushes
+        the menu outside the viewport in LTR.
+      */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-surface/95 backdrop-blur-sm"
+      />
+
       <div className="shell flex h-full items-center justify-between">
-        <div className="flex min-w-0 items-center gap-4">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-4">
           {/* Mobile navigation toggle */}
           <button
             ref={mobileToggleRef}
             type="button"
             onClick={onToggleMobileNav}
-            className="rounded-lg p-2 text-text-secondary transition-colors hover:bg-surface-hover hover:text-primary md:hidden"
+            className="shrink-0 rounded-lg p-2 text-text-secondary transition-colors hover:bg-surface-hover hover:text-primary md:hidden"
             aria-label={
               mobileNavOpen
                 ? tNav('closeMenu')
@@ -123,7 +138,7 @@ export function AdminHeader({
         </div>
 
         {/* Header actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           <Link
             href={withLocale(locale, '/')}
             className="hidden rounded-lg px-3 py-1.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-primary sm:block"
@@ -132,6 +147,9 @@ export function AdminHeader({
           >
             {tNav('shop')}
           </Link>
+
+          <ThemeToggle />
+          <LanguageSwitcher />
 
           {/* User menu */}
           <AdminUserMenu />
