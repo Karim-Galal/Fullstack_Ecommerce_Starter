@@ -2,11 +2,13 @@
 
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { Icon } from '@/components/icons';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/overlays/Dialog';
 import { ConfirmDialog } from '@/components/ui/overlays/ConfirmDialog';
 import { Select } from '@/components/ui/Input';
+import { IconButton } from '@/components/ui/actions/IconButton';
 import { SearchInput } from '@/components/ui/forms/SearchInput';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
 import { useToast } from '@/components/ui/feedback/ToastProvider';
@@ -19,11 +21,10 @@ import {
   AdminTable,
   AdminTableSkeleton,
 } from '@/components/admin/shared/AdminTable';
-import {
-  AdminPaginationBar,
-  AdminResultSummary,
-} from '@/components/admin/shared/AdminPagination';
+import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
+import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
+import { useAdminViewMode } from '@/hooks/useAdminViewMode';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatDateTime, formatRelativeTime } from '@/lib/date';
 import { getProductName } from '@/lib/product';
@@ -53,6 +54,8 @@ export function AdminReviewsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const { view, setView } = useAdminViewMode();
+
   const { items, pagination, status, error, page, setPage, refresh, isRefreshing } =
     useAdminList({
       fetchPage: adminReviewService.list,
@@ -64,6 +67,18 @@ export function AdminReviewsPage() {
       enabled: canView,
       perPage: PAGE_SIZE,
     });
+
+  const hasActiveFilters =
+    Boolean(debouncedSearch) ||
+    Boolean(statusFilter) ||
+    Boolean(ratingFilter);
+
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('');
+    setRatingFilter('');
+    setPage(1);
+  };
 
   const moderate = async (review, nextStatus) => {
     setModerating(true);
@@ -215,8 +230,31 @@ export function AdminReviewsPage() {
     <div className="mx-auto max-w-6xl">
       <AdminPageHeader title={t('reviews')} description={t('reviewsIntro')} />
 
-      <section className="rounded-xl border border-border bg-surface p-4">
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_minmax(0,11rem)]">
+      <section
+        aria-label={t('filters')}
+        className="rounded-xl border border-border bg-surface p-4 sm:p-5"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <span
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+              aria-hidden="true"
+            >
+              <Icon name="filter" size="sm" />
+            </span>
+            <h2 className="text-sm font-semibold text-text-primary">
+              {t('filters')}
+            </h2>
+          </div>
+
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              {t('clearFilters')}
+            </Button>
+          )}
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <SearchInput
             id="admin-review-search"
             value={search}
@@ -227,8 +265,9 @@ export function AdminReviewsPage() {
             onClear={() => setSearch('')}
             placeholder={t('reviewsSearchPlaceholder')}
             label={t('searchLabel')}
+            showLabel
             clearLabel={tCommon('clear')}
-            className="w-full"
+            className="w-full sm:col-span-2 lg:col-span-1"
           />
           <Select
             id="admin-review-status"
@@ -263,22 +302,19 @@ export function AdminReviewsPage() {
       </section>
 
       <div className="mt-5">
-        <AdminResultSummary
+        <AdminResultsToolbar
           status={status}
           isRefreshing={isRefreshing}
           pagination={pagination}
-          labels={{
-            loading: t('loading'),
-            error: t('loadErrorTitle'),
-            showing: t.raw('showingResults'),
-            noResults: t('noResults'),
-            refreshing: tCommon('loading'),
-          }}
+          resourceKey="reviews"
+          view={view}
+          onViewChange={setView}
+          showViewToggle
         />
       </div>
 
       <div className="mt-3">
-        {status === 'loading' && <AdminTableSkeleton columns={5} />}
+        {status === 'loading' && <AdminTableSkeleton columns={5} view={view} />}
 
         {status === 'error' && (
           <Alert
@@ -295,11 +331,18 @@ export function AdminReviewsPage() {
         {status === 'ready' && items.length === 0 && (
           <EmptyState
             icon="star"
-            title={t('emptyTitle')}
+            title={hasActiveFilters ? t('noResults') : t('emptyTitle')}
             description={
-              debouncedSearch || statusFilter || ratingFilter
+              hasActiveFilters
                 ? t('emptyFilteredText')
                 : t('reviewsEmptyText')
+            }
+            action={
+              hasActiveFilters ? (
+                <Button variant="outline" size="sm" onClick={clearFilters}>
+                  {t('clearFilters')}
+                </Button>
+              ) : undefined
             }
           />
         )}
@@ -310,15 +353,54 @@ export function AdminReviewsPage() {
               columns={columns}
               items={items}
               getRowHref={undefined}
-              actions={(review) => (
-                <div className="flex flex-col items-end gap-1">
-                  <Button variant="ghost" size="xs" onClick={() => setDetail(review)}>
-                    {tCommon('view')}
-                  </Button>
-                  {actionButtons(review)}
-                </div>
-              )}
+              actions={(review) => {
+                const name =
+                  getProductName(review.product, locale) || String(review.id);
+
+                return (
+                  <div className="flex flex-wrap items-center justify-end gap-1">
+                    <IconButton
+                      name="view"
+                      label={`${tCommon('view')}: ${name}`}
+                      title={tCommon('view')}
+                      size="sm"
+                      onClick={() => setDetail(review)}
+                    />
+                    {canModerate && review.status !== 'approved' && (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() => moderate(review, 'approved')}
+                        disabled={moderating}
+                      >
+                        {t('reviewApprove')}
+                      </Button>
+                    )}
+                    {canModerate && review.status !== 'rejected' && (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => moderate(review, 'rejected')}
+                        disabled={moderating}
+                      >
+                        {t('reviewReject')}
+                      </Button>
+                    )}
+                    {canDelete && (
+                      <IconButton
+                        name="delete"
+                        label={`${tCommon('delete')}: ${name}`}
+                        title={tCommon('delete')}
+                        variant="danger"
+                        size="sm"
+                        onClick={() => setDeleteTarget(review)}
+                      />
+                    )}
+                  </div>
+                );
+              }}
               actionsLabel={t('actions')}
+              view={view}
               renderCard={(review) => (
                 <>
                   <div className="flex items-start justify-between gap-3">
@@ -342,14 +424,6 @@ export function AdminReviewsPage() {
                   <p className="mt-2 line-clamp-2 text-sm text-text-secondary">
                     {review.comment || t('reviewNoComment')}
                   </p>
-                  <div className="mt-3 border-t border-border pt-3">
-                    {actionButtons(review, true)}
-                    <div className="mt-2">
-                      <Button variant="ghost" size="xs" onClick={() => setDetail(review)}>
-                        {tCommon('view')}
-                      </Button>
-                    </div>
-                  </div>
                 </>
               )}
             />

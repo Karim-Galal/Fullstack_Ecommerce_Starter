@@ -1,12 +1,17 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Icon } from '@/components/icons';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { AdminUserMenu } from './AdminUserMenu';
-import { withLocale } from './adminNavItems';
+import {
+  adminNavItems,
+  stripLocale,
+  withLocale,
+} from './adminNavItems';
 
 export function AdminHeader({
   mobileNavOpen,
@@ -14,8 +19,18 @@ export function AdminHeader({
   onToggleMobileNav,
 }) {
   const locale = useLocale();
+  const pathname = usePathname();
 
   const tNav = useTranslations('navigation');
+  const tAdmin = useTranslations('admin');
+
+  const normalizedPath = stripLocale(pathname, locale);
+  const currentItem = adminNavItems.find(
+    (item) =>
+      normalizedPath === item.href ||
+      (item.href !== '/admin' && normalizedPath.startsWith(`${item.href}/`))
+  );
+  const contextLabel = currentItem ? tAdmin(currentItem.label) : null;
 
   return (
     <header className="sticky top-0 z-(--z-sticky) h-16 border-b border-border">
@@ -52,6 +67,18 @@ export function AdminHeader({
               size="md"
             />
           </button>
+
+          {contextLabel && (
+            <>
+              <span
+                aria-hidden="true"
+                className="hidden h-5 w-px shrink-0 bg-border md:block"
+              />
+              <span className="hidden min-w-0 truncate text-sm font-medium text-text-secondary md:block">
+                {contextLabel}
+              </span>
+            </>
+          )}
         </div>
 
         {/* Header actions */}

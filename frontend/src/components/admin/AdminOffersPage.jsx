@@ -2,11 +2,13 @@
 
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { Icon } from '@/components/icons';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/overlays/Dialog';
 import { ConfirmDialog } from '@/components/ui/overlays/ConfirmDialog';
 import { Input, Select } from '@/components/ui/Input';
+import { IconButton } from '@/components/ui/actions/IconButton';
 import { Switch } from '@/components/ui/forms/Switch';
 import { SearchInput } from '@/components/ui/forms/SearchInput';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
@@ -20,12 +22,11 @@ import {
   AdminTable,
   AdminTableSkeleton,
 } from '@/components/admin/shared/AdminTable';
-import {
-  AdminPaginationBar,
-  AdminResultSummary,
-} from '@/components/admin/shared/AdminPagination';
+import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
+import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
 import { AdminProductPicker } from '@/components/admin/shared/AdminProductPicker';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
+import { useAdminViewMode } from '@/hooks/useAdminViewMode';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatDateTime, toDateTimeLocalValue } from '@/lib/date';
 import { formatProductPrice } from '@/lib/product';
@@ -73,6 +74,8 @@ export function AdminOffersPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const { view, setView } = useAdminViewMode();
+
   const { items, pagination, status, error, page, setPage, refresh, isRefreshing } =
     useAdminList({
       fetchPage: adminOfferService.list,
@@ -84,6 +87,18 @@ export function AdminOffersPage() {
       enabled: canView,
       perPage: PAGE_SIZE,
     });
+
+  const hasActiveFilters =
+    Boolean(debouncedSearch) ||
+    Boolean(activeFilter) ||
+    Boolean(typeFilter);
+
+  const clearFilters = () => {
+    setSearch('');
+    setActiveFilter('');
+    setTypeFilter('');
+    setPage(1);
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -309,8 +324,31 @@ export function AdminOffersPage() {
         actions={canCreate ? <Button onClick={openCreate}>{t('offerCreate')}</Button> : null}
       />
 
-      <section className="rounded-xl border border-border bg-surface p-4">
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_minmax(0,11rem)]">
+      <section
+        aria-label={t('filters')}
+        className="rounded-xl border border-border bg-surface p-4 sm:p-5"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <span
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+              aria-hidden="true"
+            >
+              <Icon name="filter" size="sm" />
+            </span>
+            <h2 className="text-sm font-semibold text-text-primary">
+              {t('filters')}
+            </h2>
+          </div>
+
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              {t('clearFilters')}
+            </Button>
+          )}
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <SearchInput
             id="admin-offer-search"
             value={search}
@@ -321,8 +359,9 @@ export function AdminOffersPage() {
             onClear={() => setSearch('')}
             placeholder={t('offersSearchPlaceholder')}
             label={t('searchLabel')}
+            showLabel
             clearLabel={tCommon('clear')}
-            className="w-full"
+            className="w-full sm:col-span-2 lg:col-span-1"
           />
           <Select
             id="admin-offer-active"
@@ -355,22 +394,19 @@ export function AdminOffersPage() {
       </section>
 
       <div className="mt-5">
-        <AdminResultSummary
+        <AdminResultsToolbar
           status={status}
           isRefreshing={isRefreshing}
           pagination={pagination}
-          labels={{
-            loading: t('loading'),
-            error: t('loadErrorTitle'),
-            showing: t.raw('showingResults'),
-            noResults: t('noResults'),
-            refreshing: tCommon('loading'),
-          }}
+          resourceKey="offers"
+          view={view}
+          onViewChange={setView}
+          showViewToggle
         />
       </div>
 
       <div className="mt-3">
-        {status === 'loading' && <AdminTableSkeleton columns={6} />}
+        {status === 'loading' && <AdminTableSkeleton columns={6} view={view} />}
 
         {status === 'error' && (
           <Alert
@@ -387,8 +423,19 @@ export function AdminOffersPage() {
         {status === 'ready' && items.length === 0 && (
           <EmptyState
             icon="offer"
-            title={t('emptyTitle')}
-            description={debouncedSearch ? t('emptyFilteredText') : t('offersEmptyText')}
+            title={hasActiveFilters ? t('noResults') : t('emptyTitle')}
+            description={
+              hasActiveFilters
+                ? t('emptyFilteredText')
+                : t('offersEmptyText')
+            }
+            action={
+              hasActiveFilters ? (
+                <Button variant="outline" size="sm" onClick={clearFilters}>
+                  {t('clearFilters')}
+                </Button>
+              ) : undefined
+            }
           />
         )}
 
@@ -398,25 +445,30 @@ export function AdminOffersPage() {
               columns={columns}
               items={items}
               actions={(offer) => (
-                <div className="flex justify-end gap-1">
+                <div className="flex items-center justify-end gap-1">
                   {canEdit && (
-                    <Button variant="ghost" size="xs" onClick={() => openEdit(offer)}>
-                      {tCommon('edit')}
-                    </Button>
+                    <IconButton
+                      name="edit"
+                      label={`${tCommon('edit')}: ${offer.name}`}
+                      title={tCommon('edit')}
+                      size="sm"
+                      onClick={() => openEdit(offer)}
+                    />
                   )}
                   {canDelete && (
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="text-error"
+                    <IconButton
+                      name="delete"
+                      label={`${tCommon('delete')}: ${offer.name}`}
+                      title={tCommon('delete')}
+                      variant="danger"
+                      size="sm"
                       onClick={() => setDeleteTarget(offer)}
-                    >
-                      {tCommon('delete')}
-                    </Button>
+                    />
                   )}
                 </div>
               )}
               actionsLabel={t('actions')}
+              view={view}
               renderCard={(offer) => (
                 <>
                   <div className="flex items-start justify-between gap-3">

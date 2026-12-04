@@ -2,11 +2,13 @@
 
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { Icon } from '@/components/icons';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/overlays/Dialog';
 import { ConfirmDialog } from '@/components/ui/overlays/ConfirmDialog';
 import { Input, Select, Textarea } from '@/components/ui/Input';
+import { IconButton } from '@/components/ui/actions/IconButton';
 import { Switch } from '@/components/ui/forms/Switch';
 import { SearchInput } from '@/components/ui/forms/SearchInput';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
@@ -20,11 +22,10 @@ import {
   AdminTable,
   AdminTableSkeleton,
 } from '@/components/admin/shared/AdminTable';
-import {
-  AdminPaginationBar,
-  AdminResultSummary,
-} from '@/components/admin/shared/AdminPagination';
+import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
+import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
+import { useAdminViewMode } from '@/hooks/useAdminViewMode';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatProductPrice } from '@/lib/product';
 import { storeConfig } from '@/config/store';
@@ -66,6 +67,8 @@ export function AdminShippingMethodsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const { view, setView } = useAdminViewMode();
+
   const { items, pagination, status, error, page, setPage, refresh, isRefreshing } =
     useAdminList({
       fetchPage: adminShippingMethodService.list,
@@ -77,6 +80,18 @@ export function AdminShippingMethodsPage() {
       enabled: canView,
       perPage: PAGE_SIZE,
     });
+
+  const hasActiveFilters =
+    Boolean(debouncedSearch) ||
+    Boolean(activeFilter) ||
+    Boolean(defaultFilter);
+
+  const clearFilters = () => {
+    setSearch('');
+    setActiveFilter('');
+    setDefaultFilter('');
+    setPage(1);
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -259,8 +274,31 @@ export function AdminShippingMethodsPage() {
         actions={canCreate ? <Button onClick={openCreate}>{t('shippingCreate')}</Button> : null}
       />
 
-      <section className="rounded-xl border border-border bg-surface p-4">
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_minmax(0,11rem)]">
+      <section
+        aria-label={t('filters')}
+        className="rounded-xl border border-border bg-surface p-4 sm:p-5"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <span
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+              aria-hidden="true"
+            >
+              <Icon name="filter" size="sm" />
+            </span>
+            <h2 className="text-sm font-semibold text-text-primary">
+              {t('filters')}
+            </h2>
+          </div>
+
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              {t('clearFilters')}
+            </Button>
+          )}
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <SearchInput
             id="admin-shipping-search"
             value={search}
@@ -271,8 +309,9 @@ export function AdminShippingMethodsPage() {
             onClear={() => setSearch('')}
             placeholder={t('shippingSearchPlaceholder')}
             label={t('searchLabel')}
+            showLabel
             clearLabel={tCommon('clear')}
-            className="w-full"
+            className="w-full sm:col-span-2 lg:col-span-1"
           />
           <Select
             id="admin-shipping-active"
@@ -306,22 +345,19 @@ export function AdminShippingMethodsPage() {
       </section>
 
       <div className="mt-5">
-        <AdminResultSummary
+        <AdminResultsToolbar
           status={status}
           isRefreshing={isRefreshing}
           pagination={pagination}
-          labels={{
-            loading: t('loading'),
-            error: t('loadErrorTitle'),
-            showing: t.raw('showingResults'),
-            noResults: t('noResults'),
-            refreshing: tCommon('loading'),
-          }}
+          resourceKey="shippingMethods"
+          view={view}
+          onViewChange={setView}
+          showViewToggle
         />
       </div>
 
       <div className="mt-3">
-        {status === 'loading' && <AdminTableSkeleton columns={4} />}
+        {status === 'loading' && <AdminTableSkeleton columns={4} view={view} />}
 
         {status === 'error' && (
           <Alert
@@ -338,11 +374,18 @@ export function AdminShippingMethodsPage() {
         {status === 'ready' && items.length === 0 && (
           <EmptyState
             icon="shipping"
-            title={t('emptyTitle')}
+            title={hasActiveFilters ? t('noResults') : t('emptyTitle')}
             description={
-              debouncedSearch || activeFilter || defaultFilter
+              hasActiveFilters
                 ? t('emptyFilteredText')
                 : t('shippingEmptyText')
+            }
+            action={
+              hasActiveFilters ? (
+                <Button variant="outline" size="sm" onClick={clearFilters}>
+                  {t('clearFilters')}
+                </Button>
+              ) : undefined
             }
           />
         )}
@@ -353,7 +396,7 @@ export function AdminShippingMethodsPage() {
               columns={columns}
               items={items}
               actions={(method) => (
-                <div className="flex flex-wrap justify-end gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1">
                   {canEdit && !method.is_default && method.is_active && (
                     <Button
                       variant="outline"
@@ -365,23 +408,28 @@ export function AdminShippingMethodsPage() {
                     </Button>
                   )}
                   {canEdit && (
-                    <Button variant="ghost" size="xs" onClick={() => openEdit(method)}>
-                      {tCommon('edit')}
-                    </Button>
+                    <IconButton
+                      name="edit"
+                      label={`${tCommon('edit')}: ${method.name}`}
+                      title={tCommon('edit')}
+                      size="sm"
+                      onClick={() => openEdit(method)}
+                    />
                   )}
                   {canDelete && (
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="text-error"
+                    <IconButton
+                      name="delete"
+                      label={`${tCommon('delete')}: ${method.name}`}
+                      title={tCommon('delete')}
+                      variant="danger"
+                      size="sm"
                       onClick={() => setDeleteTarget(method)}
-                    >
-                      {tCommon('delete')}
-                    </Button>
+                    />
                   )}
                 </div>
               )}
               actionsLabel={t('actions')}
+              view={view}
               renderCard={(method) => (
                 <>
                   <div className="flex items-start justify-between gap-3">
@@ -406,33 +454,6 @@ export function AdminShippingMethodsPage() {
                     </p>
                     {method.is_default && (
                       <AdminStatusBadge status="active" label={t('shippingDefault')} />
-                    )}
-                  </div>
-                  <div className="mt-3 flex flex-wrap justify-end gap-2 border-t border-border pt-3">
-                    {canEdit && !method.is_default && method.is_active && (
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={() => handleSetDefault(method)}
-                        loading={settingDefaultId === method.id}
-                      >
-                        {t('shippingSetDefault')}
-                      </Button>
-                    )}
-                    {canEdit && (
-                      <Button variant="ghost" size="xs" onClick={() => openEdit(method)}>
-                        {tCommon('edit')}
-                      </Button>
-                    )}
-                    {canDelete && (
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        className="text-error"
-                        onClick={() => setDeleteTarget(method)}
-                      >
-                        {tCommon('delete')}
-                      </Button>
                     )}
                   </div>
                 </>

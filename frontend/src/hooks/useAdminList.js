@@ -103,8 +103,18 @@ export function useAdminList({
       .then((response) => {
         if (requestIdRef.current !== requestId) return;
 
+        const nextPagination = normalizePagination(response, perPage);
+
         setItems(Array.isArray(response?.data) ? response.data : []);
-        setPagination(normalizePagination(response, perPage));
+        setPagination(nextPagination);
+
+        // Deleting the last item on the last page can leave the current page
+        // out of range. Clamp it so the list never shows an empty page while
+        // earlier pages still have records.
+        if (page > nextPagination.lastPage) {
+          setPageState({ key: queryKey, value: nextPagination.lastPage });
+        }
+
         setError(null);
         setCompletedKey(requestKey);
         setStatus('ready');

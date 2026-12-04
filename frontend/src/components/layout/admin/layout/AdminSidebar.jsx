@@ -3,14 +3,17 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAuthStore } from '@/stores/authStore';
 import { Icon } from '@/components/icons';
+import { usePersistentBoolean } from '@/hooks/usePersistentBoolean';
 import {
   adminNavItems,
   stripLocale,
   withLocale,
 } from './adminNavItems';
+
+const DESKTOP_COLLAPSED_KEY = 'admin-sidebar-collapsed';
 
 export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
   const pathname = usePathname();
@@ -20,7 +23,9 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
 
   const { user, hasPermission } = useAuthStore();
 
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = usePersistentBoolean(
+    DESKTOP_COLLAPSED_KEY
+  );
 
   const sidebarRef = useRef(null);
   const closeButtonRef = useRef(null);
@@ -146,6 +151,8 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
                   ? tAdmin('expandSidebar')
                   : tAdmin('collapseSidebar')
               }
+              aria-pressed={collapsed}
+              aria-controls="admin-sidebar"
             >
               <Icon
                 name={

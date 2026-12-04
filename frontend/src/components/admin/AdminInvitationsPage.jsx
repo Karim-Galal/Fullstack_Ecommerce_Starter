@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { Icon } from '@/components/icons';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/overlays/Dialog';
@@ -19,11 +20,10 @@ import {
   AdminTable,
   AdminTableSkeleton,
 } from '@/components/admin/shared/AdminTable';
-import {
-  AdminPaginationBar,
-  AdminResultSummary,
-} from '@/components/admin/shared/AdminPagination';
+import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
+import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
+import { useAdminViewMode } from '@/hooks/useAdminViewMode';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatDate } from '@/lib/date';
 import { adminInvitationService } from '@/services/admin';
@@ -56,6 +56,8 @@ export function AdminInvitationsPage() {
   const [actionType, setActionType] = useState(null);
   const [acting, setActing] = useState(false);
 
+  const { view, setView } = useAdminViewMode();
+
   const { items, pagination, status, error, page, setPage, refresh, isRefreshing } =
     useAdminList({
       fetchPage: adminInvitationService.list,
@@ -67,6 +69,18 @@ export function AdminInvitationsPage() {
       enabled: canView,
       perPage: PAGE_SIZE,
     });
+
+  const hasActiveFilters =
+    Boolean(debouncedSearch) ||
+    Boolean(statusFilter) ||
+    Boolean(typeFilter);
+
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('');
+    setTypeFilter('');
+    setPage(1);
+  };
 
   const openCreate = () => {
     setForm({ email: '', type: 'staff' });
@@ -267,8 +281,31 @@ export function AdminInvitationsPage() {
         actions={<Button onClick={openCreate}>{t('invitationCreate')}</Button>}
       />
 
-      <section className="rounded-xl border border-border bg-surface p-4">
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_minmax(0,11rem)]">
+      <section
+        aria-label={t('filters')}
+        className="rounded-xl border border-border bg-surface p-4 sm:p-5"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <span
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+              aria-hidden="true"
+            >
+              <Icon name="filter" size="sm" />
+            </span>
+            <h2 className="text-sm font-semibold text-text-primary">
+              {t('filters')}
+            </h2>
+          </div>
+
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              {t('clearFilters')}
+            </Button>
+          )}
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <SearchInput
             id="admin-invitation-search"
             value={search}
@@ -279,8 +316,9 @@ export function AdminInvitationsPage() {
             onClear={() => setSearch('')}
             placeholder={t('invitationsSearchPlaceholder')}
             label={t('searchLabel')}
+            showLabel
             clearLabel={tCommon('clear')}
-            className="w-full"
+            className="w-full sm:col-span-2 lg:col-span-1"
           />
           <Select
             id="admin-invitation-status"
@@ -312,22 +350,19 @@ export function AdminInvitationsPage() {
       </section>
 
       <div className="mt-5">
-        <AdminResultSummary
+        <AdminResultsToolbar
           status={status}
           isRefreshing={isRefreshing}
           pagination={pagination}
-          labels={{
-            loading: t('loading'),
-            error: t('loadErrorTitle'),
-            showing: t.raw('showingResults'),
-            noResults: t('noResults'),
-            refreshing: tCommon('loading'),
-          }}
+          resourceKey="invitations"
+          view={view}
+          onViewChange={setView}
+          showViewToggle
         />
       </div>
 
       <div className="mt-3">
-        {status === 'loading' && <AdminTableSkeleton columns={5} />}
+        {status === 'loading' && <AdminTableSkeleton columns={5} view={view} />}
 
         {status === 'error' && (
           <Alert
@@ -344,11 +379,18 @@ export function AdminInvitationsPage() {
         {status === 'ready' && items.length === 0 && (
           <EmptyState
             icon="email"
-            title={t('emptyTitle')}
+            title={hasActiveFilters ? t('noResults') : t('emptyTitle')}
             description={
-              debouncedSearch || statusFilter || typeFilter
+              hasActiveFilters
                 ? t('emptyFilteredText')
                 : t('invitationsEmptyText')
+            }
+            action={
+              hasActiveFilters ? (
+                <Button variant="outline" size="sm" onClick={clearFilters}>
+                  {t('clearFilters')}
+                </Button>
+              ) : undefined
             }
           />
         )}
@@ -360,6 +402,7 @@ export function AdminInvitationsPage() {
               items={items}
               actions={renderActions}
               actionsLabel={t('actions')}
+              view={view}
               renderCard={(invitation) => (
                 <>
                   <div className="flex items-start justify-between gap-3">
@@ -382,9 +425,6 @@ export function AdminInvitationsPage() {
                   <p className="mt-2 text-xs text-text-tertiary">
                     {t('invitationPendingNote')}
                   </p>
-                  <div className="mt-3 border-t border-border pt-3">
-                    {renderActions(invitation)}
-                  </div>
                 </>
               )}
             />

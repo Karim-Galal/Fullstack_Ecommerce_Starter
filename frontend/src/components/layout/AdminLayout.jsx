@@ -4,15 +4,16 @@ import {
   useCallback,
   useEffect,
   useRef,
-  useState,
   useSyncExternalStore,
 } from 'react';
 import { AdminSidebar } from './admin/layout/AdminSidebar';
 import { AdminHeader } from './admin/layout/AdminHeader';
+import { usePersistentBoolean } from '@/hooks/usePersistentBoolean';
 
 export { AdminSidebar, AdminHeader };
 
 const MOBILE_MEDIA_QUERY = '(max-width: 47.999rem)';
+const MOBILE_DRAWER_KEY = 'admin-mobile-drawer-open';
 
 function subscribeToMobileQuery(callback) {
   const mediaQuery = window.matchMedia(MOBILE_MEDIA_QUERY);
@@ -40,7 +41,11 @@ function useIsMobile() {
 export function AdminLayout({ children }) {
   const isMobile = useIsMobile();
 
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = usePersistentBoolean(MOBILE_DRAWER_KEY);
+
+  // The stored mobile preference must not open a drawer on desktop. Keeping
+  // the raw preference untouched also means resizing never overwrites it.
+  const drawerOpen = isMobile && mobileOpen;
 
   const mobileToggleRef = useRef(null);
 
@@ -52,26 +57,10 @@ export function AdminLayout({ children }) {
         mobileToggleRef.current?.focus();
       });
     }
-  }, [isMobile]);
+  }, [isMobile, setMobileOpen]);
 
   useEffect(() => {
-    const desktopQuery = window.matchMedia('(min-width: 48rem)');
-
-    const closeOnDesktop = (event) => {
-      if (event.matches) {
-        setMobileOpen(false);
-      }
-    };
-
-    desktopQuery.addEventListener('change', closeOnDesktop);
-
-    return () => {
-      desktopQuery.removeEventListener('change', closeOnDesktop);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!mobileOpen) return undefined;
+    if (!drawerOpen) return undefined;
 
     const previousOverflow = document.body.style.overflow;
 
@@ -89,22 +78,22 @@ export function AdminLayout({ children }) {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [mobileOpen, closeMobileNav]);
+  }, [drawerOpen, closeMobileNav]);
 
   return (
     <div className="flex min-h-screen bg-surface-sunken">
       <AdminSidebar
-        mobileOpen={mobileOpen}
+        mobileOpen={drawerOpen}
         onMobileClose={closeMobileNav}
         isMobile={isMobile}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminHeader
-          mobileNavOpen={mobileOpen}
+          mobileNavOpen={drawerOpen}
           mobileToggleRef={mobileToggleRef}
           onToggleMobileNav={() =>
-            mobileOpen
+            drawerOpen
               ? closeMobileNav()
               : setMobileOpen(true)
           }

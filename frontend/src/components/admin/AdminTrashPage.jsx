@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { Icon } from '@/components/icons';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
+import { IconButton } from '@/components/ui/actions/IconButton';
 import { SearchInput } from '@/components/ui/forms/SearchInput';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
 import { ConfirmDialog } from '@/components/ui/overlays/ConfirmDialog';
@@ -17,11 +19,10 @@ import {
   AdminTable,
   AdminTableSkeleton,
 } from '@/components/admin/shared/AdminTable';
-import {
-  AdminPaginationBar,
-  AdminResultSummary,
-} from '@/components/admin/shared/AdminPagination';
+import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
+import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
+import { useAdminViewMode } from '@/hooks/useAdminViewMode';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatDateTime } from '@/lib/date';
 import {
@@ -125,6 +126,8 @@ export function AdminTrashPage() {
   const [target, setTarget] = useState(null);
   const [targetAction, setTargetAction] = useState(null);
   const [acting, setActing] = useState(false);
+
+  const { view, setView } = useAdminViewMode();
 
   const canFor = (definition, permissionKey) => {
     if (definition.masterOnly) return currentUser?.role === 'master_admin';
@@ -335,17 +338,17 @@ export function AdminTrashPage() {
         </Button>
       )}
       {canForce(item.__resource) && (
-        <Button
-          variant="ghost"
-          size="xs"
-          className="text-error"
+        <IconButton
+          name="delete"
+          label={`${t('trashDeletePermanently')}: ${getTrashLabel(item, locale, t)}`}
+          title={t('trashDeletePermanently')}
+          variant="danger"
+          size="sm"
           onClick={() => {
             setTarget(item);
             setTargetAction('force');
           }}
-        >
-          {t('trashDeletePermanently')}
-        </Button>
+        />
       )}
       {item.__resource === 'invoices' && (
         <span className="text-xs text-text-tertiary">
@@ -359,8 +362,39 @@ export function AdminTrashPage() {
     <div className="mx-auto max-w-6xl">
       <AdminPageHeader title={t('trash')} description={t('trashIntro')} />
 
-      <section className="rounded-xl border border-border bg-surface p-4">
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
+      <section
+        aria-label={t('filters')}
+        className="rounded-xl border border-border bg-surface p-4 sm:p-5"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <span
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+              aria-hidden="true"
+            >
+              <Icon name="filter" size="sm" />
+            </span>
+            <h2 className="text-sm font-semibold text-text-primary">
+              {t('filters')}
+            </h2>
+          </div>
+
+          {(debouncedSearch || resourceFilter) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearch('');
+                setResourceFilter('');
+                setPage(1);
+              }}
+            >
+              {t('clearFilters')}
+            </Button>
+          )}
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <SearchInput
             id="admin-trash-search"
             value={search}
@@ -371,6 +405,7 @@ export function AdminTrashPage() {
             onClear={() => setSearch('')}
             placeholder={t('trashSearchPlaceholder')}
             label={t('searchLabel')}
+            showLabel
             clearLabel={tCommon('clear')}
             className="w-full"
           />
@@ -404,22 +439,19 @@ export function AdminTrashPage() {
       )}
 
       <div className="mt-5">
-        <AdminResultSummary
+        <AdminResultsToolbar
           status={status}
           isRefreshing={isRefreshing}
           pagination={pagination}
-          labels={{
-            loading: t('loading'),
-            error: t('loadErrorTitle'),
-            showing: t.raw('showingResults'),
-            noResults: t('noResults'),
-            refreshing: tCommon('loading'),
-          }}
+          resourceKey="trash"
+          view={view}
+          onViewChange={setView}
+          showViewToggle
         />
       </div>
 
       <div className="mt-3">
-        {status === 'loading' && <AdminTableSkeleton columns={3} />}
+        {status === 'loading' && <AdminTableSkeleton columns={3} view={view} />}
 
         {status === 'error' && (
           <Alert
@@ -453,6 +485,7 @@ export function AdminTrashPage() {
               getRowKey={(item) => `${item.__resource}-${item.id}`}
               actions={renderActions}
               actionsLabel={t('actions')}
+              view={view}
               renderCard={(item) => (
                 <>
                   <div className="flex items-start justify-between gap-3">
@@ -474,9 +507,6 @@ export function AdminTrashPage() {
                       ? formatDateTime(item.deleted_at, locale)
                       : '—'}
                   </p>
-                  <div className="mt-3 border-t border-border pt-3">
-                    {renderActions(item)}
-                  </div>
                 </>
               )}
             />

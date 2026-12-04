@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Icon } from '@/components/icons';
@@ -16,17 +16,17 @@ import {
   AdminPageHeader,
   AdminPermissionDenied,
 } from '@/components/admin/shared/AdminPageHeader';
+import { AdminIconLink } from '@/components/admin/shared/AdminIconLink';
 import { AdminLinkButton } from '@/components/admin/shared/AdminLinkButton';
 import {
   AdminStatusBadge,
   AdminTable,
   AdminTableSkeleton,
 } from '@/components/admin/shared/AdminTable';
-import {
-  AdminPaginationBar,
-  AdminResultSummary,
-} from '@/components/admin/shared/AdminPagination';
+import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
+import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
+import { useAdminViewMode } from '@/hooks/useAdminViewMode';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatDate } from '@/lib/date';
 import {
@@ -40,30 +40,6 @@ import { useAuthStore } from '@/stores/authStore';
 
 const PAGE_SIZE = 15;
 const DEFAULT_SORT = 'created_at:desc';
-const MOBILE_MEDIA_QUERY = '(max-width: 47.999rem)';
-
-function subscribeToMobileQuery(callback) {
-  const mediaQuery = window.matchMedia(MOBILE_MEDIA_QUERY);
-  mediaQuery.addEventListener('change', callback);
-
-  return () => mediaQuery.removeEventListener('change', callback);
-}
-
-function getMobileSnapshot() {
-  return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
-}
-
-function getMobileServerSnapshot() {
-  return false;
-}
-
-function useIsMobile() {
-  return useSyncExternalStore(
-    subscribeToMobileQuery,
-    getMobileSnapshot,
-    getMobileServerSnapshot
-  );
-}
 
 export function AdminProductsPage() {
   const locale = useLocale();
@@ -82,12 +58,10 @@ export function AdminProductsPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [stockFilter, setStockFilter] = useState('');
   const [sortValue, setSortValue] = useState(DEFAULT_SORT);
-  const [viewMode, setViewMode] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  const isMobile = useIsMobile();
-  const effectiveView = viewMode || (isMobile ? 'cards' : 'table');
+  const { view, setView } = useAdminViewMode();
 
   const [sort, direction] = sortValue.split(':');
 
@@ -165,17 +139,35 @@ export function AdminProductsPage() {
     {
       key: 'product',
       label: t('productsTableProduct'),
-      cellClassName: 'max-w-[22rem]',
-      render: (product) => (
-        <div>
-          <span className="block truncate font-medium text-text-primary">
-            {getProductName(product, locale) || t('productsUntitled')}
-          </span>
-          <span className="mt-0.5 block truncate text-xs text-text-tertiary">
-            {product.slug}
-          </span>
-        </div>
-      ),
+      cellClassName: 'max-w-[24rem]',
+      render: (product) => {
+        const image = getProductImage(product, 'thumb');
+
+        return (
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface-sunken text-text-tertiary">
+              {image ? (
+                <img
+                  src={image}
+                  alt=""
+                  loading="lazy"
+                  className="size-full object-cover"
+                />
+              ) : (
+                <Icon name="image" size="sm" />
+              )}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate font-medium text-text-primary">
+                {getProductName(product, locale) || t('productsUntitled')}
+              </span>
+              <span className="mt-0.5 block truncate text-xs text-text-tertiary">
+                {product.slug}
+              </span>
+            </span>
+          </div>
+        );
+      },
     },
     {
       key: 'sku',
@@ -228,14 +220,12 @@ export function AdminProductsPage() {
     return (
       <div className="flex items-center justify-end gap-1">
         {canEdit && (
-          <Link
+          <AdminIconLink
             href={`/${locale}/admin/products/${product.id}/edit`}
+            name="edit"
+            label={`${t('productEdit')}: ${productName}`}
             title={t('productEdit')}
-            aria-label={`${t('productEdit')}: ${productName}`}
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
-          >
-            <Icon name="edit" size="sm" />
-          </Link>
+          />
         )}
         {canDelete && (
           <IconButton
@@ -357,51 +347,11 @@ export function AdminProductsPage() {
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {hasActiveFilters && (
-              <Button variant="ghost" size="sm" onClick={clearFilters}>
-                {t('productsClearFilters')}
-              </Button>
-            )}
-
-            <div
-              role="group"
-              aria-label={t('productsViewMode')}
-              className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-surface-sunken p-0.5"
-            >
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                aria-label={t('productsViewCards')}
-                aria-pressed={effectiveView === 'cards'}
-                title={t('productsViewCards')}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                  effectiveView === 'cards'
-                    ? 'bg-surface-elevated text-text-primary shadow-sm'
-                    : 'text-text-secondary hover:text-text-primary'
-                }`}
-              >
-                <Icon name="grid" size="sm" />
-                <span className="hidden sm:inline">{t('productsViewCards')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                aria-label={t('productsViewTable')}
-                aria-pressed={effectiveView === 'table'}
-                title={t('productsViewTable')}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                  effectiveView === 'table'
-                    ? 'bg-surface-elevated text-text-primary shadow-sm'
-                    : 'text-text-secondary hover:text-text-primary'
-                }`}
-              >
-                <Icon name="list" size="sm" />
-                <span className="hidden sm:inline">{t('productsViewTable')}</span>
-              </button>
-            </div>
-          </div>
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
+              {t('clearFilters')}
+            </Button>
+          )}
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
@@ -466,24 +416,19 @@ export function AdminProductsPage() {
       </section>
 
       <div className="mt-5">
-        <AdminResultSummary
+        <AdminResultsToolbar
           status={status}
           isRefreshing={isRefreshing}
           pagination={pagination}
-          labels={{
-            loading: t('productsLoading'),
-            error: t('productsLoadErrorTitle'),
-            showing: t.raw('showingResults'),
-            noResults: t('noResults'),
-            refreshing: tCommon('loading'),
-          }}
+          resourceKey="products"
+          view={view}
+          onViewChange={setView}
+          showViewToggle
         />
       </div>
 
       <div className="mt-3" aria-busy={isRefreshing}>
-        {showSkeleton && (
-          <AdminTableSkeleton columns={7} view={effectiveView} />
-        )}
+        {showSkeleton && <AdminTableSkeleton columns={7} view={view} />}
 
         {status === 'error' && !isRefreshing && (
           <Alert
@@ -513,7 +458,7 @@ export function AdminProductsPage() {
             action={
               hasActiveFilters ? (
                 <Button variant="outline" size="sm" onClick={clearFilters}>
-                  {t('productsClearFilters')}
+                  {t('clearFilters')}
                 </Button>
               ) : undefined
             }
@@ -533,7 +478,7 @@ export function AdminProductsPage() {
                 canEdit || canDelete ? productActions : undefined
               }
               actionsLabel={t('actions')}
-              view={effectiveView}
+              view={view}
               renderCard={renderCard}
               getRowHref={
                 canEdit

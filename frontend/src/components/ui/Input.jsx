@@ -12,12 +12,12 @@ export const Input = forwardRef(
         {label && (
           <label htmlFor={inputId} className="block text-sm font-medium text-text-primary mb-1.5">
             {label}
-            {props.required && <span className="text-error ml-1" aria-hidden="true">*</span>}
+            {props.required && <span className="text-error ms-1" aria-hidden="true">*</span>}
           </label>
         )}
         <div className="relative">
           {leftIcon && (
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-text-tertiary">
+            <div className="absolute inset-y-0 start-0 flex items-center ps-3 pointer-events-none text-text-tertiary">
               <Icon name={leftIcon} size="sm" aria-hidden="true" />
             </div>
           )}
@@ -30,8 +30,8 @@ export const Input = forwardRef(
               placeholder:text-text-tertiary
               focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent
               disabled:opacity-50 disabled:cursor-not-allowed
-              ${leftIcon ? 'pl-10' : 'pl-4'}
-              ${rightIcon ? 'pr-10' : 'pr-4'}
+              ${leftIcon ? 'ps-10' : 'ps-4'}
+              ${rightIcon ? 'pe-10' : 'pe-4'}
               py-2.5
               ${error ? 'border-error focus:ring-error' : ''}
               ${className}
@@ -41,7 +41,7 @@ export const Input = forwardRef(
             {...props}
           />
           {rightIcon && (
-            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-text-tertiary">
+            <div className="absolute inset-y-0 end-0 flex items-center pe-3 pointer-events-none text-text-tertiary">
               <Icon name={rightIcon} size="sm" aria-hidden="true" />
             </div>
           )}
@@ -72,7 +72,7 @@ export const Textarea = forwardRef(
         {label && (
           <label htmlFor={textareaId} className="block text-sm font-medium text-text-primary mb-1.5">
             {label}
-            {props.required && <span className="text-error ml-1" aria-hidden="true">*</span>}
+            {props.required && <span className="text-error ms-1" aria-hidden="true">*</span>}
           </label>
         )}
         <textarea
@@ -119,7 +119,7 @@ export const Select = forwardRef(
         {label && (
           <label htmlFor={selectId} className="block text-sm font-medium text-text-primary mb-1.5">
             {label}
-            {props.required && <span className="text-error ml-1" aria-hidden="true">*</span>}
+            {props.required && <span className="text-error ms-1" aria-hidden="true">*</span>}
           </label>
         )}
         <div className="relative">
@@ -131,7 +131,7 @@ export const Select = forwardRef(
               bg-surface border-border text-text-primary
               focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent
               disabled:opacity-50 disabled:cursor-not-allowed
-              pl-4 pr-10 py-2.5 appearance-none
+              ps-4 pe-10 py-2.5 appearance-none
               ${error ? 'border-error focus:ring-error' : ''}
               ${className}
             `}
@@ -146,7 +146,7 @@ export const Select = forwardRef(
               </option>
             ))}
           </select>
-          <div className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none">
+          <div className="absolute inset-y-0 end-0 flex items-center pe-3 pointer-events-none">
             <Icon name="chevronDown" size="sm" className="text-text-tertiary" aria-hidden="true" />
           </div>
         </div>
@@ -191,7 +191,7 @@ export const Checkbox = forwardRef(
         {label && (
           <label htmlFor={checkboxId} className="text-sm text-text-primary cursor-pointer">
             {label}
-            {props.required && <span className="text-error ml-1" aria-hidden="true">*</span>}
+            {props.required && <span className="text-error ms-1" aria-hidden="true">*</span>}
           </label>
         )}
         {error && (
