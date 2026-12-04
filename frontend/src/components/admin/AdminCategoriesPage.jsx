@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Icon } from '@/components/icons';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/overlays/Dialog';
@@ -17,6 +16,7 @@ import {
   AdminPageHeader,
   AdminPermissionDenied,
 } from '@/components/admin/shared/AdminPageHeader';
+import { AdminFiltersSection } from '@/components/admin/shared/AdminFiltersSection';
 import {
   AdminStatusBadge,
   AdminTable,
@@ -274,44 +274,22 @@ export function AdminCategoriesPage() {
         }
       />
 
-      <section
-        aria-label={t('filters')}
-        className="rounded-xl border border-border bg-surface p-4 sm:p-5"
+      <AdminFiltersSection
+        showClear={Boolean(search)}
+        onClear={() => setSearch('')}
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <span
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
-              aria-hidden="true"
-            >
-              <Icon name="filter" size="sm" />
-            </span>
-            <h2 className="text-sm font-semibold text-text-primary">
-              {t('filters')}
-            </h2>
-          </div>
-
-          {search && (
-            <Button variant="ghost" size="sm" onClick={() => setSearch('')}>
-              {t('clearFilters')}
-            </Button>
-          )}
-        </div>
-
-        <div className="mt-4">
-          <SearchInput
-            id="admin-category-search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            onClear={() => setSearch('')}
-            placeholder={t('categoriesSearchPlaceholder')}
-            label={t('searchLabel')}
-            showLabel
-            clearLabel={tCommon('clear')}
-            className="w-full max-w-md"
-          />
-        </div>
-      </section>
+        <SearchInput
+          id="admin-category-search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onClear={() => setSearch('')}
+          placeholder={t('categoriesSearchPlaceholder')}
+          label={t('searchLabel')}
+          showLabel
+          clearLabel={tCommon('clear')}
+          className="w-full max-w-md"
+        />
+      </AdminFiltersSection>
 
       <div className="mt-5">
         <AdminResultsToolbar

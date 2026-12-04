@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Icon } from '@/components/icons';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
@@ -15,6 +14,7 @@ import {
   AdminPageHeader,
   AdminPermissionDenied,
 } from '@/components/admin/shared/AdminPageHeader';
+import { AdminFiltersSection } from '@/components/admin/shared/AdminFiltersSection';
 import {
   AdminTable,
   AdminTableSkeleton,
@@ -362,39 +362,15 @@ export function AdminTrashPage() {
     <div className="mx-auto max-w-6xl">
       <AdminPageHeader title={t('trash')} description={t('trashIntro')} />
 
-      <section
-        aria-label={t('filters')}
-        className="rounded-xl border border-border bg-surface p-4 sm:p-5"
+      <AdminFiltersSection
+        showClear={Boolean(debouncedSearch || resourceFilter)}
+        onClear={() => {
+          setSearch('');
+          setResourceFilter('');
+          setPage(1);
+        }}
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <span
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
-              aria-hidden="true"
-            >
-              <Icon name="filter" size="sm" />
-            </span>
-            <h2 className="text-sm font-semibold text-text-primary">
-              {t('filters')}
-            </h2>
-          </div>
-
-          {(debouncedSearch || resourceFilter) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setSearch('');
-                setResourceFilter('');
-                setPage(1);
-              }}
-            >
-              {t('clearFilters')}
-            </Button>
-          )}
-        </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <SearchInput
             id="admin-trash-search"
             value={search}
@@ -426,7 +402,7 @@ export function AdminTrashPage() {
             }}
           />
         </div>
-      </section>
+      </AdminFiltersSection>
 
       {partialErrors.length > 0 && (
         <div className="mt-4">

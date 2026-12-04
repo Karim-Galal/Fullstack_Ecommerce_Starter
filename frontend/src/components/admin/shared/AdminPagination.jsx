@@ -19,6 +19,7 @@ export function AdminResultSummary({
 }) {
   const t = useTranslations('admin');
   const total = pagination?.total ?? 0;
+  const isLoading = status === 'loading' || isRefreshing;
 
   let text = '';
 
@@ -46,19 +47,22 @@ export function AdminResultSummary({
   }
 
   return (
-    <div className="flex min-h-6 min-w-0 items-center justify-between gap-3">
-      <p className="min-w-0 text-sm text-text-secondary" aria-live="polite">
-        {text}
-      </p>
-
-      {isRefreshing && status === 'ready' && (
-        <span className="flex shrink-0 items-center gap-2 text-xs text-text-tertiary">
+    <div className="flex min-h-6 min-w-0 items-center gap-3">
+      {isLoading ? (
+        <span
+          className="flex min-w-0 items-center gap-2 text-sm text-text-secondary"
+          role="status"
+        >
           <span
             aria-hidden="true"
-            className="size-3.5 animate-spin rounded-full border-2 border-border border-t-primary motion-reduce:animate-none"
+            className="size-3.5 shrink-0 animate-spin rounded-full border-2 border-border border-t-primary motion-reduce:animate-none"
           />
-          {labels?.refreshing ?? t('refreshing')}
+          {labels?.loading ?? t('loading')}
         </span>
+      ) : (
+        <p className="min-w-0 text-sm text-text-secondary" aria-live="polite">
+          {text}
+        </p>
       )}
     </div>
   );

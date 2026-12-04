@@ -183,6 +183,9 @@ export function AdminSidebar({ mobileOpen, onMobileClose, isMobile }) {
                 key={item.href}
                 href={withLocale(locale, item.href)}
                 onClick={onMobileClose}
+                title={
+                  !isMobile && collapsed ? tAdmin(item.label) : undefined
+                }
                 className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all ${
                   collapsed ? 'md:justify-center md:px-2' : ''
                 } ${

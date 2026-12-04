@@ -16,6 +16,7 @@ import {
   AdminPageHeader,
   AdminPermissionDenied,
 } from '@/components/admin/shared/AdminPageHeader';
+import { AdminFiltersSection } from '@/components/admin/shared/AdminFiltersSection';
 import { AdminIconLink } from '@/components/admin/shared/AdminIconLink';
 import { AdminLinkButton } from '@/components/admin/shared/AdminLinkButton';
 import {
@@ -330,31 +331,12 @@ export function AdminProductsPage() {
         }
       />
 
-      <section
-        aria-label={t('productsFiltersLabel')}
-        className="rounded-xl border border-border bg-surface p-4 sm:p-5"
+      <AdminFiltersSection
+        ariaLabel={t('productsFiltersLabel')}
+        showClear={hasActiveFilters}
+        onClear={clearFilters}
       >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <span
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
-              aria-hidden="true"
-            >
-              <Icon name="filter" size="sm" />
-            </span>
-            <h2 className="text-sm font-semibold text-text-primary">
-              {t('filters')}
-            </h2>
-          </div>
-
-          {hasActiveFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              {t('clearFilters')}
-            </Button>
-          )}
-        </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))]">
           <SearchInput
             id="admin-product-search"
             value={search}
@@ -413,7 +395,7 @@ export function AdminProductsPage() {
             }}
           />
         </div>
-      </section>
+      </AdminFiltersSection>
 
       <div className="mt-5">
         <AdminResultsToolbar
