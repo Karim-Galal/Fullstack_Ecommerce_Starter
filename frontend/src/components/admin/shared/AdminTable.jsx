@@ -49,23 +49,35 @@ export function AdminTable({
   renderCard,
   actions,
   actionsLabel,
+  view = 'auto',
   minWidthClassName = 'min-w-[48rem]',
 }) {
   const renderCell = (column, item) =>
     column.render ? column.render(item) : item?.[column.key] ?? '—';
 
+  const tableVisibility =
+    view === 'cards' ? 'hidden' : view === 'table' ? '' : 'hidden md:block';
+  const cardsVisibility =
+    view === 'table' ? 'hidden' : view === 'cards' ? '' : 'md:hidden';
+  const cardsLayout =
+    view === 'cards'
+      ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3'
+      : 'space-y-3';
+
   return (
     <>
-      <div className="hidden overflow-hidden rounded-xl border border-border bg-surface md:block">
+      <div
+        className={`${tableVisibility} overflow-hidden rounded-xl border border-border bg-surface`}
+      >
         <div className="overflow-x-auto">
-          <table className={`w-full text-sm ${minWidthClassName}`}>
-            <thead className="border-b border-border bg-surface-sunken">
+          <table className={`m-0 w-full text-sm ${minWidthClassName}`}>
+            <thead className="border-b border-border bg-surface-elevated">
               <tr>
                 {columns.map((column) => (
                   <th
                     key={column.key}
                     scope="col"
-                    className={`px-4 py-3 text-start text-xs font-medium uppercase tracking-wide text-text-tertiary ${
+                    className={`whitespace-nowrap bg-surface-elevated px-4 py-3 text-start text-xs font-medium uppercase tracking-wide text-text-secondary ${
                       column.headerClassName || ''
                     }`}
                   >
@@ -73,7 +85,10 @@ export function AdminTable({
                   </th>
                 ))}
                 {actions && (
-                  <th scope="col" className="px-4 py-3 text-end">
+                  <th
+                    scope="col"
+                    className="whitespace-nowrap bg-surface-elevated px-4 py-3 text-end"
+                  >
                     <span className="sr-only">{actionsLabel}</span>
                   </th>
                 )}
@@ -119,7 +134,7 @@ export function AdminTable({
         </div>
       </div>
 
-      <ul className="space-y-3 md:hidden">
+      <ul className={`${cardsLayout} ${cardsVisibility}`}>
         {items.map((item) => {
           const href = getRowHref?.(item);
 
@@ -155,7 +170,7 @@ export function AdminTable({
 
               {(href || actions) && (
                 <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
-                  {href && (
+                  {href && !actions && (
                     <Link
                       href={href}
                       className="text-sm font-medium text-primary hover:underline"
@@ -174,13 +189,22 @@ export function AdminTable({
   );
 }
 
-export function AdminTableSkeleton({ columns = 5, rows = 6 }) {
+export function AdminTableSkeleton({ columns = 5, rows = 6, view = 'auto' }) {
+  const tableVisibility =
+    view === 'cards' ? 'hidden' : view === 'table' ? '' : 'hidden md:block';
+  const cardsVisibility =
+    view === 'table' ? 'hidden' : view === 'cards' ? '' : 'md:hidden';
+  const cardsLayout =
+    view === 'cards'
+      ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3'
+      : 'space-y-3';
+
   return (
     <div aria-hidden="true">
-      <div className="hidden md:block">
+      <div className={tableVisibility}>
         <TableSkeleton rows={rows} columns={columns} />
       </div>
-      <div className="space-y-3 md:hidden">
+      <div className={`${cardsLayout} ${cardsVisibility}`}>
         {Array.from({ length: 4 }, (_, index) => (
           <div
             key={index}

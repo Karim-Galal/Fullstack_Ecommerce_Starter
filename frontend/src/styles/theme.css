@@ -162,7 +162,16 @@
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --shell-max-width: 80rem;
-  --z-toast: 800;
+
+  /* Runtime z-index aliases used by overlays and layout components. */
+  --z-dropdown: var(--z-index-dropdown);
+  --z-sticky: var(--z-index-sticky);
+  --z-fixed: var(--z-index-fixed);
+  --z-modal-backdrop: var(--z-index-modal-backdrop);
+  --z-modal: var(--z-index-modal);
+  --z-popover: var(--z-index-popover);
+  --z-tooltip: var(--z-index-tooltip);
+  --z-toast: var(--z-index-toast);
 }
 
 /* Tailwind utilities resolve these values from the active theme. */

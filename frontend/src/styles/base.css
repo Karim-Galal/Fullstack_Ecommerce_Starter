@@ -107,21 +107,41 @@ p:last-child {
   margin-bottom: 0;
 }
 
-/* Lists */
-ul, ol {
-  margin: 0 0 var(--space-4);
-  padding-left: var(--space-6);
+/* Lists
+   Lists are layout primitives in this UI (navigation, card grids, pagination,
+   footers). Reset their browser indentation and markers globally so layout
+   lists do not inherit content-list spacing. Rich-text/content lists opt back
+   in with `.content-list`. */
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* [dir="rtl"] ul,
-[dir="rtl"] ol {
-  padding-right: var(--space-6);
-  padding-left: 0;
-} */
-
 li {
-  margin-bottom: var(--space-1);
   line-height: var(--leading-relaxed);
+}
+
+/* Explicit content list styling, reused by rich-text areas. */
+.content-list {
+  margin: 0 0 var(--space-4);
+  padding-inline-start: var(--space-6);
+  list-style: disc;
+}
+
+ol.content-list {
+  list-style: decimal;
+}
+
+.content-list li {
+  margin-bottom: var(--space-1);
+}
+
+.content-list ul,
+.content-list ol {
+  margin-top: var(--space-1);
+  margin-bottom: var(--space-1);
 }
 
 /* Code */

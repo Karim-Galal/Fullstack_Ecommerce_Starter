@@ -1,70 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Icon } from '@/components/icons';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { AdminUserMenu } from './AdminUserMenu';
-import { stripLocale, withLocale } from './adminNavItems';
+import { withLocale } from './adminNavItems';
 
 export function AdminHeader({
   mobileNavOpen,
   mobileToggleRef,
   onToggleMobileNav,
 }) {
-  const pathname = usePathname();
   const locale = useLocale();
 
   const tNav = useTranslations('navigation');
-  const tAdmin = useTranslations('admin');
-
-  const normalizedPath = stripLocale(pathname, locale);
-
-  const breadcrumbLabels = {
-    // admin: 'adminPanel',
-    products: 'products',
-    categories: 'categories',
-    collections: 'collections',
-    orders: 'orders',
-    payments: 'payments',
-    invoices: 'invoices',
-    coupons: 'coupons',
-    offers: 'offers',
-    reviews: 'reviews',
-    users: 'users',
-    invitations: 'invitations',
-    'shipping-methods': 'shippingMethods',
-    trash: 'trash',
-    new: 'create',
-    edit: 'edit',
-  };
-
-  const detailSegments = {
-    detail: 'view',
-  };
-
-  const breadcrumbs = normalizedPath
-  .split('/')
-  .filter(Boolean)
-  .filter((segment, index) => !(index === 0 && segment === 'admin'))
-  .map((segment, index, segments) => {
-    const isLast = index === segments.length - 1;
-
-    const translationKey =
-      breadcrumbLabels[segment] || detailSegments[segment];
-
-    return {
-      key: segments.slice(0, index + 1).join('/'),
-      label: translationKey
-        ? tAdmin(translationKey)
-        : segment
-            .charAt(0)
-            .toUpperCase() + segment.slice(1).replace(/-/g, ' '),
-      isLast,
-    };
-  });
 
   return (
     <header className="sticky top-0 z-(--z-sticky) h-16 border-b border-border">
@@ -101,40 +52,6 @@ export function AdminHeader({
               size="md"
             />
           </button>
-
-          {/* Breadcrumbs */}
-          <nav
-            className="min-w-0 overflow-hidden"
-            aria-label={tAdmin('breadcrumb')}
-          >
-            <ol className="flex items-center gap-2">
-              {breadcrumbs.map((crumb, index) => (
-                <li
-                  key={crumb.key}
-                  className="flex items-center gap-2"
-                >
-                  {index > 0 && (
-                    <Icon
-                      name="chevronRight"
-                      size="xs"
-                      className="text-text-tertiary rtl:rotate-180"
-                      aria-hidden="true"
-                    />
-                  )}
-
-                  {crumb.isLast ? (
-                    <span className="truncate font-medium text-text-primary">
-                      {crumb.label}
-                    </span>
-                  ) : (
-                    <span className="truncate text-sm text-text-secondary">
-                      {crumb.label}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </nav>
         </div>
 
         {/* Header actions */}

@@ -362,7 +362,7 @@ export function AdminOffersPage() {
           labels={{
             loading: t('loading'),
             error: t('loadErrorTitle'),
-            showing: t('showingResults'),
+            showing: t.raw('showingResults'),
             noResults: t('noResults'),
             refreshing: tCommon('loading'),
           }}
