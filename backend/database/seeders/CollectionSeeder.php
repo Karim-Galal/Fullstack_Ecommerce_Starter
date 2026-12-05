@@ -8,103 +8,120 @@ use Illuminate\Database\Seeder;
 
 class CollectionSeeder extends Seeder
 {
+    /**
+     * @var list<array{
+     *     slug: string,
+     *     legacy_slug?: string,
+     *     sort_order: int,
+     *     is_active: bool,
+     *     translations: list<array<string, string|null>>
+     * }>
+     */
+    private const COLLECTIONS = [
+        [
+            'slug' => 'everyday-silver',
+            'legacy_slug' => 'summer-essentials',
+            'sort_order' => 1,
+            'is_active' => true,
+            'translations' => [
+                [
+                    'locale' => 'en',
+                    'name' => 'Everyday Silver',
+                    'description' => 'Easy silver pieces for daily wear, from delicate chains to simple rings.',
+                    'meta_title' => 'Everyday Silver',
+                    'meta_description' => 'Shop everyday silver jewelry from LUMA SILVER.',
+                ],
+                [
+                    'locale' => 'ar',
+                    'name' => 'الفضة اليومية',
+                    'description' => 'قطع فضية سهلة للارتداء اليومي، من السلاسل الرفيعة إلى الخواتم البسيطة.',
+                    'meta_title' => 'الفضة اليومية',
+                    'meta_description' => 'تسوق المجوهرات الفضية اليومية من LUMA SILVER.',
+                ],
+            ],
+        ],
+        [
+            'slug' => 'minimalist-essentials',
+            'legacy_slug' => 'winter-collection',
+            'sort_order' => 2,
+            'is_active' => true,
+            'translations' => [
+                [
+                    'locale' => 'en',
+                    'name' => 'Minimalist Essentials',
+                    'description' => 'Clean lines and understated silver designs for a modern, minimal look.',
+                    'meta_title' => 'Minimalist Essentials',
+                    'meta_description' => 'Discover minimalist silver jewelry at LUMA SILVER.',
+                ],
+                [
+                    'locale' => 'ar',
+                    'name' => 'أساسيات مينيمال',
+                    'description' => 'خطوط نظيفة وتصاميم فضية هادئة لإطلالة عصرية بسيطة.',
+                    'meta_title' => 'أساسيات مينيمال',
+                    'meta_description' => 'اكتشف المجوهرات الفضية البسيطة من LUMA SILVER.',
+                ],
+            ],
+        ],
+        [
+            'slug' => 'silver-statement-pieces',
+            'legacy_slug' => 'electronics-gadgets',
+            'sort_order' => 3,
+            'is_active' => true,
+            'translations' => [
+                [
+                    'locale' => 'en',
+                    'name' => 'Silver Statement Pieces',
+                    'description' => 'Bold silver rings, pendants, and bracelets designed to stand out.',
+                    'meta_title' => 'Silver Statement Pieces',
+                    'meta_description' => 'Shop statement silver jewelry at LUMA SILVER.',
+                ],
+                [
+                    'locale' => 'ar',
+                    'name' => 'قطع فضية لافتة',
+                    'description' => 'خواتم ودلايات وإسورات فضية جريئة مصممة لتلفت الأنظار.',
+                    'meta_title' => 'قطع فضية لافتة',
+                    'meta_description' => 'تسوق القطع الفضية اللافتة من LUMA SILVER.',
+                ],
+            ],
+        ],
+        [
+            'slug' => 'gifts-and-sets',
+            'legacy_slug' => 'footwear-sale',
+            'sort_order' => 4,
+            'is_active' => false,
+            'translations' => [
+                [
+                    'locale' => 'en',
+                    'name' => 'Gifts & Sets',
+                    'description' => 'Thoughtful silver gift sets for birthdays, engagements, and special occasions.',
+                    'meta_title' => 'Gifts & Sets',
+                    'meta_description' => 'Find silver jewelry gifts and sets at LUMA SILVER.',
+                ],
+                [
+                    'locale' => 'ar',
+                    'name' => 'الهدايا والأطقم',
+                    'description' => 'أطقم هدايا فضية مختارة لأعياد الميلاد والخطوبة والمناسبات الخاصة.',
+                    'meta_title' => 'الهدايا والأطقم',
+                    'meta_description' => 'اكتشف هدايا وأطقم المجوهرات الفضية من LUMA SILVER.',
+                ],
+            ],
+        ],
+    ];
+
     public function run(): void
     {
-        $collections = [
-            [
-                'slug' => 'summer-essentials',
-                'sort_order' => 1,
-                'is_active' => true,
-                'translations' => [
-                    [
-                        'locale' => 'en',
-                        'name' => 'Summer Essentials',
-                        'description' => 'Everything you need for the perfect summer.',
-                        'meta_title' => 'Summer Essentials',
-                        'meta_description' => 'Shop summer essentials including clothing, accessories, and more.',
-                    ],
-                    [
-                        'locale' => 'ar',
-                        'name' => 'أساسيات الصيف',
-                        'description' => 'كل ما تحتاجه لصيف مثالي.',
-                        'meta_title' => 'أساسيات الصيف',
-                        'meta_description' => 'تسوق أساسيات الصيف بما في ذلك الملابس والإكسسوارات والمزيد.',
-                    ],
-                ],
-            ],
-            [
-                'slug' => 'winter-collection',
-                'sort_order' => 2,
-                'is_active' => true,
-                'translations' => [
-                    [
-                        'locale' => 'en',
-                        'name' => 'Winter Collection',
-                        'description' => 'Stay warm and stylish with our winter collection.',
-                        'meta_title' => 'Winter Collection',
-                        'meta_description' => 'Winter clothing and accessories for cold weather.',
-                    ],
-                    [
-                        'locale' => 'ar',
-                        'name' => 'مجموعة الشتاء',
-                        'description' => 'ابقَ دافئًا وأنيقًا مع مجموعة الشتاء الخاصة بنا.',
-                        'meta_title' => 'مجموعة الشتاء',
-                        'meta_description' => 'ملابس وإكسسوارات شتوية للطقس البارد.',
-                    ],
-                ],
-            ],
-            [
-                'slug' => 'electronics-gadgets',
-                'sort_order' => 3,
-                'is_active' => true,
-                'translations' => [
-                    [
-                        'locale' => 'en',
-                        'name' => 'Electronics & Gadgets',
-                        'description' => 'Latest electronics and cool gadgets.',
-                        'meta_title' => 'Electronics & Gadgets',
-                        'meta_description' => 'Discover the latest electronics and innovative gadgets.',
-                    ],
-                    [
-                        'locale' => 'ar',
-                        'name' => 'الإلكترونيات والأجهزة',
-                        'description' => 'أحدث الإلكترونيات والأجهزة الرائعة.',
-                        'meta_title' => 'الإلكترونيات والأجهزة',
-                        'meta_description' => 'اكتشف أحدث الإلكترونيات والأجهزة المبتكرة.',
-                    ],
-                ],
-            ],
-            [
-                'slug' => 'footwear-sale',
-                'sort_order' => 4,
-                'is_active' => false,
-                'translations' => [
-                    [
-                        'locale' => 'en',
-                        'name' => 'Footwear Sale',
-                        'description' => 'Great deals on shoes and footwear.',
-                        'meta_title' => 'Footwear Sale',
-                        'meta_description' => 'Discounted shoes, sneakers, and footwear.',
-                    ],
-                    [
-                        'locale' => 'ar',
-                        'name' => 'تخفيضات الأحذية',
-                        'description' => 'عروض رائعة على الأحذية.',
-                        'meta_title' => 'تخفيضات الأحذية',
-                        'meta_description' => 'أحذية رياضية وأحذية مخفضة.',
-                    ],
-                ],
-            ],
-        ];
-
-        foreach ($collections as $collectionData) {
+        foreach (self::COLLECTIONS as $collectionData) {
             $translations = $collectionData['translations'];
-            unset($collectionData['translations']);
+            $legacySlug = $collectionData['legacy_slug'] ?? null;
 
-            $collection = Collection::updateOrCreate(
-                ['slug' => $collectionData['slug']],
-                $collectionData
-            );
+            unset($collectionData['translations'], $collectionData['legacy_slug']);
+
+            $collection = $this->resolveCollection($collectionData, $legacySlug);
+
+            $collection->update([
+                'sort_order' => $collectionData['sort_order'],
+                'is_active' => $collectionData['is_active'],
+            ]);
 
             foreach ($translations as $translation) {
                 $collection->translations()->updateOrCreate(
@@ -114,35 +131,94 @@ class CollectionSeeder extends Seeder
             }
         }
 
-        // Associate products with collections
-        $summerCollection = Collection::where('slug', 'summer-essentials')->first();
-        $winterCollection = Collection::where('slug', 'winter-collection')->first();
-        $electronicsCollection = Collection::where('slug', 'electronics-gadgets')->first();
+        // Associate products with collections using the new jewelry slugs.
+        $associations = [
+            'everyday-silver' => [
+                'sterling-silver-solitaire-ring',
+                'twisted-silver-stacking-ring',
+                'silver-chain-bracelet',
+            ],
+            'minimalist-essentials' => [
+                'crescent-moon-silver-pendant',
+                'hammered-silver-bangle',
+                'silver-hoop-earrings',
+            ],
+            'silver-statement-pieces' => [
+                'classic-silver-signet-ring',
+                'silver-rope-chain-necklace',
+                'hammered-silver-bangle',
+            ],
+            'gifts-and-sets' => [
+                'sterling-silver-solitaire-ring',
+                'crescent-moon-silver-pendant',
+                'silver-hoop-earrings',
+            ],
+        ];
 
-        if ($summerCollection) {
-            $summerProducts = Product::whereIn('slug', [
-                'classic-cotton-t-shirt',
-                'floral-summer-dress',
-                'canvas-sneakers',
-            ])->get();
-            $summerCollection->products()->syncWithoutDetaching($summerProducts->pluck('id'));
+        foreach ($associations as $slug => $productSlugs) {
+            $collection = Collection::where('slug', $slug)->first();
+
+            if (! $collection) {
+                continue;
+            }
+
+            $productIds = Product::whereIn('slug', $productSlugs)->pluck('id');
+
+            $collection->products()->syncWithoutDetaching($productIds);
+        }
+    }
+
+    /**
+     * @param  array{slug: string, sort_order: int, is_active: bool}  $collectionData
+     */
+    private function resolveCollection(array $collectionData, ?string $legacySlug): Collection
+    {
+        $existing = Collection::withTrashed()
+            ->where('slug', $collectionData['slug'])
+            ->first();
+
+        if ($existing) {
+            if ($existing->trashed()) {
+                $existing->restore();
+            }
+
+            $this->retireLegacy($legacySlug, $existing);
+
+            return $existing;
         }
 
-        if ($winterCollection) {
-            $winterProducts = Product::whereIn('slug', [
-                'wool-blend-sweater',
-                'leather-casual-loafers',
-            ])->get();
-            $winterCollection->products()->syncWithoutDetaching($winterProducts->pluck('id'));
+        $legacy = $legacySlug
+            ? Collection::withTrashed()->where('slug', $legacySlug)->first()
+            : null;
+
+        if ($legacy) {
+            if ($legacy->trashed()) {
+                $legacy->restore();
+            }
+
+            $legacy->slug = $collectionData['slug'];
+            $legacy->save();
+
+            return $legacy;
         }
 
-        if ($electronicsCollection) {
-            $electronicsProducts = Product::whereIn('slug', [
-                'wireless-headphones-x1',
-                'usb-c-charging-cable-2m',
-                'running-sneakers-pro',
-            ])->get();
-            $electronicsCollection->products()->syncWithoutDetaching($electronicsProducts->pluck('id'));
+        return Collection::create($collectionData);
+    }
+
+    private function retireLegacy(?string $legacySlug, Collection $replacement): void
+    {
+        if (! $legacySlug) {
+            return;
+        }
+
+        $legacy = Collection::withTrashed()->where('slug', $legacySlug)->first();
+
+        if (! $legacy || $legacy->id === $replacement->id || $legacy->trashed()) {
+            return;
+        }
+
+        if ($legacy->is_active) {
+            $legacy->update(['is_active' => false]);
         }
     }
 }

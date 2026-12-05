@@ -12,7 +12,7 @@ class CouponSeeder extends Seeder
     public function run(): void
     {
         $admin = User::where('email', 'admin@gmail.com')->first();
-        $products = Product::where('is_active', true)->get();
+        $products = Product::where('is_active', true)->orderBy('id')->get();
 
         if (! $admin || $products->isEmpty()) {
             return;
@@ -23,7 +23,7 @@ class CouponSeeder extends Seeder
                 'code' => 'WELCOME10',
                 'discount_type' => 'percentage',
                 'discount_amount' => 10.00,
-                'minimum_order' => 100.00,
+                'minimum_order' => 500.00,
                 'usage_limit' => 100,
                 'used_count' => 5,
                 'starts_at' => now()->subDays(30),
@@ -35,7 +35,7 @@ class CouponSeeder extends Seeder
                 'code' => 'SAVE50',
                 'discount_type' => 'fixed',
                 'discount_amount' => 50.00,
-                'minimum_order' => 200.00,
+                'minimum_order' => 1000.00,
                 'usage_limit' => 50,
                 'used_count' => 12,
                 'starts_at' => now()->subDays(10),
@@ -47,19 +47,23 @@ class CouponSeeder extends Seeder
                 'code' => 'SUMMER20',
                 'discount_type' => 'percentage',
                 'discount_amount' => 20.00,
-                'minimum_order' => 150.00,
+                'minimum_order' => 750.00,
                 'usage_limit' => 200,
                 'used_count' => 45,
                 'starts_at' => now()->subDays(5),
                 'expires_at' => now()->addDays(90),
                 'is_active' => true,
-                'product_ids' => $products->whereIn('slug', ['classic-cotton-t-shirt', 'floral-summer-dress', 'canvas-sneakers'])->pluck('id')->toArray(),
+                'product_ids' => $products->whereIn('slug', [
+                    'sterling-silver-solitaire-ring',
+                    'crescent-moon-silver-pendant',
+                    'silver-chain-bracelet',
+                ])->pluck('id')->toArray(),
             ],
             [
                 'code' => 'EXPIRED10',
                 'discount_type' => 'percentage',
                 'discount_amount' => 10.00,
-                'minimum_order' => 50.00,
+                'minimum_order' => 300.00,
                 'usage_limit' => 100,
                 'used_count' => 100,
                 'starts_at' => now()->subDays(100),
@@ -71,7 +75,7 @@ class CouponSeeder extends Seeder
                 'code' => 'INACTIVE25',
                 'discount_type' => 'percentage',
                 'discount_amount' => 25.00,
-                'minimum_order' => 300.00,
+                'minimum_order' => 1500.00,
                 'usage_limit' => 25,
                 'used_count' => 0,
                 'starts_at' => now()->addDays(10),

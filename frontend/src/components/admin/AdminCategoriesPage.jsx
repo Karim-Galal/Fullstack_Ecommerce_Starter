@@ -38,11 +38,42 @@ const emptyForm = {
   is_active: true,
 };
 
-function flatten(categories, depth = 0) {
-  return (categories || []).flatMap((category) => [
-    { ...category, depth },
-    ...flatten(category.children, depth + 1),
-  ]);
+function flattenHierarchy(categories) {
+  const nodes = new Map();
+
+  (categories || []).forEach((category) => {
+    nodes.set(category.id, { ...category, children: [] });
+  });
+
+  const roots = [];
+
+  nodes.forEach((node) => {
+    const parent =
+      node.parent_id != null ? nodes.get(node.parent_id) : undefined;
+
+    if (parent) {
+      parent.children.push(node);
+    } else {
+      roots.push(node);
+    }
+  });
+
+  const ordered = [];
+
+  const walk = (list, depth) => {
+    list.forEach((node) => {
+      ordered.push({ ...node, depth });
+      walk(node.children, depth + 1);
+    });
+  };
+
+  walk(roots, 0);
+
+  return ordered;
+}
+
+function getCategoryDisplayName(category, locale) {
+  return (getCategoryName(category, locale) || '').trim();
 }
 
 export function AdminCategoriesPage() {
@@ -57,6 +88,9 @@ export function AdminCategoriesPage() {
   const canDelete = hasPermission('categories.delete');
 
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [parentFilter, setParentFilter] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
@@ -65,25 +99,43 @@ export function AdminCategoriesPage() {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [actionCategoryId, setActionCategoryId] = useState(null);
 
   const { view, setView } = useAdminViewMode();
 
-  const { items, pagination, status, error, refresh, isRefreshing } = useAdminList({
-    fetchPage: adminCategoryService.list,
-    query: {},
-    enabled: canView,
-  });
+  const { items, pagination, status, error, refresh, isRefreshing, setItems } =
+    useAdminList({
+      fetchPage: adminCategoryService.list,
+      query: {},
+      enabled: canView,
+    });
 
-  const flatCategories = useMemo(() => flatten(items), [items]);
+  const flatCategories = useMemo(() => flattenHierarchy(items), [items]);
+
+  const hasActiveFilters = Boolean(
+    search.trim() || statusFilter || typeFilter || parentFilter
+  );
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
-
-    if (!term) return flatCategories;
+    const selectedParentId = parentFilter ? Number(parentFilter) : null;
 
     return flatCategories.filter((category) => {
+      if (statusFilter === 'active' && !category.is_active) return false;
+      if (statusFilter === 'inactive' && category.is_active) return false;
+
+      if (selectedParentId !== null) {
+        if (category.parent_id !== selectedParentId) return false;
+      } else if (typeFilter === 'parent') {
+        if (category.parent_id != null) return false;
+      } else if (typeFilter === 'child') {
+        if (category.parent_id == null) return false;
+      }
+
+      if (!term) return true;
+
       const names = (category.translations || []).map((translation) =>
-        translation.name.toLowerCase()
+        (translation.name || '').trim().toLowerCase()
       );
 
       return (
@@ -91,7 +143,61 @@ export function AdminCategoriesPage() {
         (category.slug || '').toLowerCase().includes(term)
       );
     });
-  }, [flatCategories, search]);
+  }, [flatCategories, search, statusFilter, typeFilter, parentFilter]);
+
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('');
+    setTypeFilter('');
+    setParentFilter('');
+  };
+
+  const statusFilterOptions = [
+    { value: '', label: t('categoryAllStatuses') },
+    { value: 'active', label: tCommon('active') },
+    { value: 'inactive', label: tCommon('inactive') },
+  ];
+
+  const typeFilterOptions = [
+    { value: '', label: t('categoryAllTypes') },
+    { value: 'parent', label: t('categoryTypeParent') },
+    { value: 'child', label: t('categoryTypeChild') },
+  ];
+
+  const parentFilterOptions = useMemo(
+    () => [
+      { value: '', label: t('categoryAllParents') },
+      ...flatCategories
+        .filter((category) => category.parent_id == null)
+        .map((category) => ({
+          value: String(category.id),
+          label: getCategoryDisplayName(category, locale),
+        })),
+    ],
+    [flatCategories, locale, t]
+  );
+
+  const handleTypeFilterChange = (event) => {
+    const value = event.target.value;
+
+    setTypeFilter(value);
+
+    if (value === 'parent') {
+      setParentFilter('');
+    }
+  };
+
+  const handleParentFilterChange = (event) => {
+    const value = event.target.value;
+
+    setParentFilter(value);
+
+    if (value) {
+      setTypeFilter('child');
+    } else {
+      setTypeFilter('');
+    }
+  };
 
   const parentOptions = useMemo(
     () => [
@@ -100,7 +206,7 @@ export function AdminCategoriesPage() {
         .filter((category) => category.id !== editing?.id)
         .map((category) => ({
           value: String(category.id),
-          label: `${'— '.repeat(category.depth)}${getCategoryName(
+          label: `${'— '.repeat(category.depth)}${getCategoryDisplayName(
             category,
             locale
           )}`,
@@ -205,6 +311,45 @@ export function AdminCategoriesPage() {
     }
   };
 
+  const handleToggleActive = async (category) => {
+    if (actionCategoryId) return;
+
+    const nextActive = !category.is_active;
+    setActionCategoryId(category.id);
+
+    try {
+      const updated = await adminCategoryService.update(category.id, {
+        is_active: nextActive,
+      });
+
+      setItems((current) =>
+        current.map((item) =>
+          item.id === category.id
+            ? { ...item, ...(updated || {}), is_active: nextActive }
+            : item
+        )
+      );
+
+      toast({
+        variant: 'success',
+        description: nextActive
+          ? t('categoryActivated')
+          : t('categoryDeactivated'),
+      });
+    } catch (requestError) {
+      toast({
+        variant: 'destructive',
+        description: getApiErrorMessage(
+          requestError,
+          tCommon,
+          t('categoryStatusUpdateError')
+        ),
+      });
+    } finally {
+      setActionCategoryId(null);
+    }
+  };
+
   if (!canView) {
     return (
       <AdminPermissionDenied
@@ -224,7 +369,7 @@ export function AdminCategoriesPage() {
             className="block font-medium text-text-primary"
             style={{ paddingInlineStart: `${category.depth * 1.25}rem` }}
           >
-            {getCategoryName(category, locale) || '—'}
+            {getCategoryDisplayName(category, locale) || '—'}
           </span>
           <span className="mt-0.5 block text-xs text-text-tertiary">
             {category.slug}
@@ -237,7 +382,7 @@ export function AdminCategoriesPage() {
       label: t('categoryParent'),
       render: (category) =>
         category.parent
-          ? getCategoryName(category.parent, locale)
+          ? getCategoryDisplayName(category.parent, locale)
           : t('categoryParentNone'),
     },
     {
@@ -275,20 +420,43 @@ export function AdminCategoriesPage() {
       />
 
       <AdminFiltersSection
-        showClear={Boolean(search)}
-        onClear={() => setSearch('')}
+        ariaLabel={t('categoriesFiltersLabel')}
+        showClear={hasActiveFilters}
+        onClear={clearFilters}
       >
-        <SearchInput
-          id="admin-category-search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          onClear={() => setSearch('')}
-          placeholder={t('categoriesSearchPlaceholder')}
-          label={t('searchLabel')}
-          showLabel
-          clearLabel={tCommon('clear')}
-          className="w-full max-w-md"
-        />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <SearchInput
+            id="admin-category-search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onClear={() => setSearch('')}
+            placeholder={t('categoriesSearchPlaceholder')}
+            label={t('searchLabel')}
+            showLabel
+            clearLabel={tCommon('clear')}
+            className="w-full"
+          />
+          <Select
+            label={t('categoryStatusFilter')}
+            value={statusFilter}
+            options={statusFilterOptions}
+            onChange={(event) => setStatusFilter(event.target.value)}
+          />
+          <Select
+            label={t('categoryTypeFilter')}
+            value={typeFilter}
+            options={typeFilterOptions}
+            onChange={handleTypeFilterChange}
+            disabled={Boolean(parentFilter)}
+          />
+          <Select
+            label={t('categoryFilterParent')}
+            value={parentFilter}
+            options={parentFilterOptions}
+            onChange={handleParentFilterChange}
+            disabled={typeFilter === 'parent'}
+          />
+        </div>
       </AdminFiltersSection>
 
       <div className="mt-5">
@@ -297,7 +465,7 @@ export function AdminCategoriesPage() {
           isRefreshing={isRefreshing}
           pagination={{
             ...pagination,
-            total: search ? filtered.length : pagination?.total,
+            total: filtered.length,
             from: filtered.length ? 1 : null,
             to: filtered.length || null,
           }}
@@ -326,16 +494,18 @@ export function AdminCategoriesPage() {
         {status === 'ready' && filtered.length === 0 && (
           <EmptyState
             icon="list"
-            title={search ? t('noResults') : t('emptyTitle')}
+            title={hasActiveFilters ? t('noResults') : t('emptyTitle')}
             description={
-              search ? t('emptyFilteredText') : t('categoriesEmptyText')
+              hasActiveFilters
+                ? t('emptyFilteredText')
+                : t('categoriesEmptyText')
             }
             action={
-              search ? (
+              hasActiveFilters ? (
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setSearch('')}
+                  onClick={clearFilters}
                 >
                   {t('clearFilters')}
                 </Button>
@@ -349,10 +519,29 @@ export function AdminCategoriesPage() {
             columns={columns}
             items={filtered}
             actions={(category) => {
-              const name = getCategoryName(category, locale);
+              const name = getCategoryDisplayName(category, locale);
 
               return (
                 <div className="flex items-center justify-end gap-1">
+                  {canEdit && (
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        handleToggleActive(category);
+                      }}
+                      loading={actionCategoryId === category.id}
+                      disabled={
+                        Boolean(actionCategoryId) &&
+                        actionCategoryId !== category.id
+                      }
+                    >
+                      {category.is_active
+                        ? t('categoryDeactivate')
+                        : t('categoryActivate')}
+                    </Button>
+                  )}
                   {canEdit && (
                     <IconButton
                       name="edit"
@@ -381,7 +570,7 @@ export function AdminCategoriesPage() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate font-medium text-text-primary">
-                    {getCategoryName(category, locale)}
+                    {getCategoryDisplayName(category, locale)}
                   </p>
                   <p className="mt-0.5 truncate text-xs text-text-tertiary">
                     {category.slug}

@@ -1,6 +1,12 @@
 'use client';
 
-import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@/components/icons';
 import { IconButton } from '../actions/IconButton';
@@ -22,6 +28,9 @@ const sizeStyles = {
   '2xl': 'max-w-2xl',
   full: 'max-w-4xl',
 };
+
+// Keep in sync with the `.animate-dialog-out` duration in animations.css.
+const DIALOG_EXIT_MS = 160;
 
 const emptySubscribe = () => () => {};
 
@@ -120,27 +129,63 @@ export function Dialog({
   const contentRef = useRef(null);
   const titleId = useId();
   const descriptionId = useId();
+  const [isPresent, setIsPresent] = useState(isOpen);
+  const isClosing = isPresent && !isOpen;
+
+  useEffect(() => {
+    if (isOpen) {
+      // Presence must outlive `isOpen` so the exit animation can finish.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsPresent(true);
+      return undefined;
+    }
+
+    if (!isPresent) return undefined;
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const timeout = window.setTimeout(
+      () => setIsPresent(false),
+      prefersReducedMotion ? 0 : DIALOG_EXIT_MS
+    );
+
+    return () => window.clearTimeout(timeout);
+  }, [isOpen, isPresent]);
 
   useOverlayBehavior({
-    isOpen: mounted && isOpen,
+    isOpen: mounted && isPresent,
     onClose,
     closeOnEscape,
     containerRef: contentRef,
     initialFocusRef,
   });
 
-  if (!mounted || !isOpen) return null;
+  if (!mounted || !isPresent) return null;
 
   const hasHeader = Boolean(title || description || showCloseButton || icon);
 
   const content = (
     <>
       <div
-        className="fixed inset-0 z-[var(--z-modal-backdrop)] bg-black/50 backdrop-blur-sm animate-fade-in motion-reduce:animate-none"
-        onClick={closeOnOverlay ? onClose : undefined}
+        className={`fixed inset-0 z-[var(--z-modal-backdrop)] bg-black/50 backdrop-blur-sm transition-opacity duration-150 ease-out motion-reduce:transition-none ${
+          isClosing ? 'opacity-0' : 'opacity-100'
+        }`}
+        onClick={closeOnOverlay && !isClosing ? onClose : undefined}
         aria-hidden="true"
       />
-      <div className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4">
+      <div
+        className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-4"
+        role="presentation"
+        onClick={
+          closeOnOverlay && !isClosing
+            ? (event) => {
+                if (event.target === event.currentTarget) onClose();
+              }
+            : undefined
+        }
+      >
         <div
           ref={contentRef}
           tabIndex={-1}
@@ -149,9 +194,9 @@ export function Dialog({
           aria-label={!title && ariaLabel ? ariaLabel : undefined}
           aria-labelledby={title ? titleId : undefined}
           aria-describedby={description ? descriptionId : undefined}
-          className={`flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl bg-surface shadow-2xl outline-none ${
-            sizeStyles[size] || sizeStyles.md
-          } ${className}`}
+          className={`flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl bg-surface shadow-2xl outline-none motion-reduce:animate-none ${
+            isClosing ? 'animate-dialog-out' : 'animate-dialog-in'
+          } ${sizeStyles[size] || sizeStyles.md} ${className}`}
         >
           {hasHeader && (
             <div
