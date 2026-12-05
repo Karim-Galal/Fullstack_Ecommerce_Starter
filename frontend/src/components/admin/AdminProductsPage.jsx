@@ -61,6 +61,7 @@ export function AdminProductsPage() {
   const [sortValue, setSortValue] = useState(DEFAULT_SORT);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [actionProductId, setActionProductId] = useState(null);
 
   const { view, setView } = useAdminViewMode();
 
@@ -82,6 +83,7 @@ export function AdminProductsPage() {
     setPage,
     refresh,
     isRefreshing,
+    setItems,
   } = useAdminList({
     fetchPage: adminProductService.list,
     query,
@@ -133,6 +135,49 @@ export function AdminProductsPage() {
       });
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleToggleActive = async (product) => {
+    if (actionProductId) return;
+
+    const nextActive = !product.is_active;
+    setActionProductId(product.id);
+
+    try {
+      const updatedProduct = await adminProductService.update(product.id, {
+        is_active: nextActive,
+      });
+
+      setItems((current) =>
+        current.map((item) =>
+          item.id === product.id
+            ? { ...item, ...updatedProduct, is_active: nextActive }
+            : item
+        )
+      );
+
+      if (statusFilter) {
+        refresh();
+      }
+
+      toast({
+        variant: 'success',
+        description: nextActive
+          ? t('productActivated')
+          : t('productDeactivated'),
+      });
+    } catch (requestError) {
+      toast({
+        variant: 'destructive',
+        description: getApiErrorMessage(
+          requestError,
+          tCommon,
+          t('productStatusUpdateError')
+        ),
+      });
+    } finally {
+      setActionProductId(null);
     }
   };
 
@@ -220,6 +265,20 @@ export function AdminProductsPage() {
 
     return (
       <div className="flex items-center justify-end gap-1">
+        {canEdit && (
+          <Button
+            variant="outline"
+            size="xs"
+            onClick={(event) => {
+              event.stopPropagation();
+              handleToggleActive(product);
+            }}
+            loading={actionProductId === product.id}
+            disabled={Boolean(actionProductId) && actionProductId !== product.id}
+          >
+            {product.is_active ? t('productDeactivate') : t('productActivate')}
+          </Button>
+        )}
         {canEdit && (
           <AdminIconLink
             href={`/${locale}/admin/products/${product.id}/edit`}

@@ -35,7 +35,7 @@ export function AdminFiltersSection({
         </div>
 
         {showClear && onClear && (
-          <Button variant="ghost" size="sm" onClick={onClear}>
+          <Button variant="outline" size="sm" onClick={onClear}>
             {t('clearFilters')}
           </Button>
         )}

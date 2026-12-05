@@ -4,11 +4,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
+import { Icon } from '@/components/icons';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { Switch } from '@/components/ui/forms/Switch';
+import { IconButton } from '@/components/ui/actions/IconButton';
 import { ConfirmDialog } from '@/components/ui/overlays/ConfirmDialog';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/feedback/ToastProvider';
@@ -18,7 +20,6 @@ import {
 } from '@/components/admin/shared/AdminPageHeader';
 import { getApiErrorMessage } from '@/lib/api-error';
 import {
-  formatProductPrice,
   getCategoryName,
   getTranslation,
   resolveMediaUrl,
@@ -77,8 +78,14 @@ export function AdminProductForm({ productId = null }) {
   const [uploading, setUploading] = useState(false);
   const [imageToDelete, setImageToDelete] = useState(null);
   const [deletingImage, setDeletingImage] = useState(false);
+  const [replacingImageId, setReplacingImageId] = useState(null);
+  const [reorderingImages, setReorderingImages] = useState(false);
+  const [draggedImageId, setDraggedImageId] = useState(null);
+  const [dragOverImageId, setDragOverImageId] = useState(null);
   const [altDrafts, setAltDrafts] = useState({});
   const fileInputRef = useRef(null);
+  const replaceInputRef = useRef(null);
+  const replaceTargetRef = useRef(null);
 
   const allowed = isEdit ? canEdit : canCreate;
 
@@ -354,6 +361,145 @@ export function AdminProductForm({ productId = null }) {
     }
   };
 
+  const triggerReplaceImage = (imageId) => {
+    replaceTargetRef.current = imageId;
+    replaceInputRef.current?.click();
+  };
+
+  const handleReplaceImage = async (event) => {
+    const file = event.target.files?.[0];
+    const imageId = replaceTargetRef.current;
+
+    if (!file || !imageId) return;
+
+    setReplacingImageId(imageId);
+
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+      await adminProductService.replaceImage(productId, imageId, formData);
+      await reloadProduct();
+      toast({ variant: 'success', description: t('productImageReplaced') });
+    } catch (requestError) {
+      toast({
+        variant: 'destructive',
+        description: getApiErrorMessage(requestError, tCommon, t('loadErrorText')),
+      });
+    } finally {
+      setReplacingImageId(null);
+      replaceTargetRef.current = null;
+      if (replaceInputRef.current) replaceInputRef.current.value = '';
+    }
+  };
+
+  const persistImageOrder = async (orderedImages) => {
+    if (reorderingImages) return;
+
+    setReorderingImages(true);
+
+    try {
+      const updates = orderedImages
+        .map((image, index) => ({ image, index }))
+        .filter(({ image, index }) => Number(image.sort_order) !== index);
+
+      await Promise.all(
+        updates.map(({ image, index }) =>
+          adminProductService.updateImage(productId, image.id, {
+            sort_order: index,
+          })
+        )
+      );
+
+      setProduct((current) =>
+        current
+          ? {
+              ...current,
+              images: orderedImages.map((image, index) => ({
+                ...image,
+                sort_order: index,
+              })),
+            }
+          : current
+      );
+
+      if (updates.length > 0) {
+        toast({ variant: 'success', description: t('productImageOrderSaved') });
+      }
+    } catch (requestError) {
+      toast({
+        variant: 'destructive',
+        description: getApiErrorMessage(requestError, tCommon, t('loadErrorText')),
+      });
+      await reloadProduct();
+    } finally {
+      setReorderingImages(false);
+    }
+  };
+
+  const handleMoveImage = (imageId, direction) => {
+    if (reorderingImages) return;
+
+    const currentIndex = images.findIndex((image) => image.id === imageId);
+    const targetIndex = currentIndex + direction;
+
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= images.length) {
+      return;
+    }
+
+    const next = [...images];
+    const [moved] = next.splice(currentIndex, 1);
+    next.splice(targetIndex, 0, moved);
+    persistImageOrder(next);
+  };
+
+  const handleDragStart = (event, imageId) => {
+    if (reorderingImages) return;
+
+    setDraggedImageId(imageId);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', String(imageId));
+  };
+
+  const handleDragOver = (event, imageId) => {
+    if (!draggedImageId || draggedImageId === imageId) return;
+
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDragOverImageId(imageId);
+  };
+
+  const handleDragLeave = (imageId) => {
+    setDragOverImageId((current) => (current === imageId ? null : current));
+  };
+
+  const handleDrop = (event, targetId) => {
+    event.preventDefault();
+
+    const sourceId =
+      draggedImageId ||
+      Number(event.dataTransfer.getData('text/plain')) ||
+      null;
+    setDragOverImageId(null);
+    setDraggedImageId(null);
+
+    if (!sourceId || sourceId === targetId) return;
+
+    const sourceIndex = images.findIndex((image) => image.id === sourceId);
+    const targetIndex = images.findIndex((image) => image.id === targetId);
+
+    if (sourceIndex < 0 || targetIndex < 0) return;
+
+    const next = [...images];
+    const [moved] = next.splice(sourceIndex, 1);
+    next.splice(targetIndex, 0, moved);
+    persistImageOrder(next);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedImageId(null);
+    setDragOverImageId(null);
+  };
+
   if (!allowed) {
     return (
       <AdminPermissionDenied
@@ -414,33 +560,56 @@ export function AdminProductForm({ productId = null }) {
             href={`/${locale}/admin/products`}
             className="text-sm font-medium text-primary hover:underline"
           >
-            {tCommon('back')}
+            {t('productBackToProducts')}
           </Link>
         }
       />
 
-      <ol className="mb-6 flex flex-wrap gap-2" aria-label={t('productCreate')}>
-        {stepLabels.map((label, index) => (
-          <li key={label}>
-            <button
-              type="button"
-              onClick={() => {
-                if (index <= step || validateStep(step)) setStep(index);
-              }}
-              className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
-                index === step
-                  ? 'bg-primary text-primary-on'
-                  : index < step
-                    ? 'bg-primary/10 text-primary'
-                    : 'bg-surface-sunken text-text-secondary'
-              }`}
-              aria-current={index === step ? 'step' : undefined}
-            >
-              <span aria-hidden="true">{index + 1}</span>
-              {label}
-            </button>
-          </li>
-        ))}
+      <ol
+        className="mb-8 flex flex-wrap gap-2"
+        aria-label={t('productStepsNavLabel')}
+      >
+        {stepLabels.map((label, index) => {
+          const isActive = index === step;
+          const isComplete = index < step;
+
+          return (
+            <li key={label}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (index <= step || validateStep(step)) setStep(index);
+                }}
+                className={`mb-2 flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  isActive
+                    ? 'border-primary bg-primary text-primary-on shadow-sm'
+                    : isComplete
+                      ? 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/15'
+                      : 'border-border bg-surface-sunken text-text-secondary hover:bg-surface-hover'
+                }`}
+                aria-current={isActive ? 'step' : undefined}
+                aria-label={t('productStepNumberLabel', {
+                  number: index + 1,
+                  label,
+                })}
+              >
+                <span
+                  className={`flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                    isActive
+                      ? 'bg-primary-on/20 text-primary-on'
+                      : isComplete
+                        ? 'bg-primary text-primary-on'
+                        : 'bg-surface text-text-tertiary'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {isComplete ? <Icon name="check" size="xs" /> : index + 1}
+                </span>
+                <span>{label}</span>
+              </button>
+            </li>
+          );
+        })}
       </ol>
 
       {formError && Object.keys(fieldErrors).length === 0 && (
@@ -453,7 +622,10 @@ export function AdminProductForm({ productId = null }) {
         </div>
       )}
 
-      <div className="rounded-xl border border-border bg-surface p-5">
+      <div
+        key={step}
+        className="animate-fade-in rounded-xl border border-border bg-surface p-5 motion-reduce:animate-none"
+      >
         {step === 0 && (
           <div className="space-y-4">
             <Input
@@ -462,6 +634,7 @@ export function AdminProductForm({ productId = null }) {
               onChange={(event) => updateField('name_en', event.target.value)}
               error={fieldErrors.name_en}
               hint={t('productFieldSlugHint')}
+              placeholder={t('productFieldNameEnPlaceholder')}
               required
             />
             <Input
@@ -469,6 +642,7 @@ export function AdminProductForm({ productId = null }) {
               value={form.name_ar}
               onChange={(event) => updateField('name_ar', event.target.value)}
               error={fieldErrors.name_ar}
+              placeholder={t('productFieldNameArPlaceholder')}
               dir="rtl"
             />
             <div className="grid gap-4 sm:grid-cols-2">
@@ -477,6 +651,7 @@ export function AdminProductForm({ productId = null }) {
                 value={form.sku}
                 onChange={(event) => updateField('sku', event.target.value)}
                 error={fieldErrors.sku}
+                placeholder={t('productFieldSkuPlaceholder')}
               />
               <Select
                 label={t('productFieldCategory')}
@@ -508,6 +683,7 @@ export function AdminProductForm({ productId = null }) {
                 value={form.price}
                 onChange={(event) => updateField('price', event.target.value)}
                 error={fieldErrors.price}
+                placeholder={t('productFieldPricePlaceholder')}
                 required
               />
               <Input
@@ -518,6 +694,7 @@ export function AdminProductForm({ productId = null }) {
                 value={form.stock}
                 onChange={(event) => updateField('stock', event.target.value)}
                 error={fieldErrors.stock}
+                placeholder={t('productFieldStockPlaceholder')}
                 required
               />
             </div>
@@ -532,6 +709,7 @@ export function AdminProductForm({ productId = null }) {
               onChange={(event) =>
                 updateField('description_en', event.target.value)
               }
+              placeholder={t('productFieldDescriptionEnPlaceholder')}
             />
             <Textarea
               label={t('productFieldDescriptionAr')}
@@ -539,13 +717,14 @@ export function AdminProductForm({ productId = null }) {
               onChange={(event) =>
                 updateField('description_ar', event.target.value)
               }
+              placeholder={t('productFieldDescriptionArPlaceholder')}
               dir="rtl"
             />
           </div>
         )}
 
         {step === 3 && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             {!isEdit ? (
               <Alert
                 variant="info"
@@ -554,123 +733,224 @@ export function AdminProductForm({ productId = null }) {
               />
             ) : (
               <>
-                <div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      multiple
-                      onChange={(event) =>
-                        setSelectedFiles(Array.from(event.target.files || []))
-                      }
-                      className="block w-full max-w-md text-sm text-text-secondary file:me-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary"
-                      aria-label={t('productImageUpload')}
-                      disabled={!canUploadImages || uploading}
-                    />
-                    <Button
-                      size="sm"
-                      onClick={handleUpload}
-                      loading={uploading}
-                      disabled={selectedFiles.length === 0 || !canUploadImages}
-                    >
-                      {t('productImageUpload')}
-                    </Button>
+                <div className="rounded-xl border border-dashed border-border bg-surface-sunken/50 p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm font-semibold text-text-primary">
+                        {t('productImageUpload')}
+                      </p>
+                      <p className="text-xs text-text-tertiary">
+                        {t('productImageUploadHint')}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                        onChange={(event) =>
+                          setSelectedFiles(Array.from(event.target.files || []))
+                        }
+                        className="block w-full min-w-0 max-w-full text-sm text-text-secondary file:me-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary sm:w-56"
+                        aria-label={t('productImageUpload')}
+                        disabled={!canUploadImages || uploading}
+                      />
+                      <Button
+                        size="sm"
+                        onClick={handleUpload}
+                        loading={uploading}
+                        disabled={
+                          selectedFiles.length === 0 || !canUploadImages
+                        }
+                      >
+                        {t('productImageUpload')}
+                      </Button>
+                    </div>
                   </div>
-                  <p className="mt-2 text-xs text-text-tertiary">
-                    {t('productImageUploadHint')}
-                  </p>
                 </div>
 
+                <input
+                  ref={replaceInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleReplaceImage}
+                  className="hidden"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                />
+
                 {images.length === 0 ? (
-                  <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-text-tertiary">
+                  <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-text-tertiary">
                     {t('productImageEmpty')}
                   </p>
                 ) : (
                   <ul className="grid gap-4 sm:grid-cols-2">
-                    {images.map((image) => (
-                      <li
-                        key={image.id}
-                        className="rounded-xl border border-border p-3"
-                      >
-                        <div className="relative overflow-hidden rounded-lg bg-surface-sunken">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={
-                              resolveMediaUrl(
-                                image.variants?.card || image.url || image.path
-                              ) || ''
-                            }
-                            alt={image.alt || ''}
-                            className="aspect-square w-full object-cover"
-                          />
-                          <div className="absolute start-2 top-2 flex gap-1">
-                            {image.is_primary && (
-                              <Badge variant="primary" size="xs">
-                                {t('productImagePrimary')}
-                              </Badge>
-                            )}
-                            <Badge
-                              variant={
-                                image.processing_status === 'ready'
-                                  ? 'success'
-                                  : image.processing_status === 'failed'
-                                    ? 'destructive'
-                                    : 'warning'
-                              }
-                              size="xs"
-                            >
-                              {image.processing_status === 'ready'
-                                ? t('productImageReady')
-                                : image.processing_status === 'failed'
-                                  ? t('productImageFailed')
-                                  : t('productImageProcessing')}
-                            </Badge>
-                          </div>
-                        </div>
+                    {images.map((image, index) => {
+                      const isPrimary = Boolean(image.is_primary);
+                      const isReady = image.processing_status === 'ready';
 
-                        <div className="mt-3 space-y-2">
-                          <Input
-                            label={t('productImageAlt')}
-                            value={altDrafts[image.id] ?? image.alt ?? ''}
-                            onChange={(event) =>
-                              setAltDrafts((current) => ({
-                                ...current,
-                                [image.id]: event.target.value,
-                              }))
-                            }
-                          />
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              onClick={() => handleSaveAlt(image.id)}
+                      return (
+                        <li
+                          key={image.id}
+                          onDragOver={(event) =>
+                            handleDragOver(event, image.id)
+                          }
+                          onDragLeave={() => handleDragLeave(image.id)}
+                          onDrop={(event) => handleDrop(event, image.id)}
+                          className={`rounded-xl border-2 bg-surface p-3 transition-colors ${
+                            isPrimary
+                              ? 'border-primary ring-2 ring-primary/15'
+                              : 'border-border'
+                          } ${
+                            dragOverImageId === image.id
+                              ? 'border-primary bg-primary/5'
+                              : ''
+                          } ${
+                            draggedImageId === image.id ? 'opacity-60' : ''
+                          }`}
+                        >
+                          <div className="relative overflow-hidden rounded-lg bg-surface-sunken">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={
+                                resolveMediaUrl(
+                                  image.variants?.detail ||
+                                    image.variants?.card ||
+                                    image.url ||
+                                    image.path
+                                ) || ''
+                              }
+                              alt={image.alt || ''}
+                              className="aspect-[4/3] w-full object-cover"
+                            />
+                            <div className="absolute start-2 top-2 flex flex-wrap gap-1">
+                              {isPrimary && (
+                                <Badge variant="primary" size="xs">
+                                  {t('productImagePrimary')}
+                                </Badge>
+                              )}
+                              <Badge
+                                variant={
+                                  isReady
+                                    ? 'success'
+                                    : image.processing_status === 'failed'
+                                      ? 'destructive'
+                                      : 'warning'
+                                }
+                                size="xs"
+                              >
+                                {isReady
+                                  ? t('productImageReady')
+                                  : image.processing_status === 'failed'
+                                    ? t('productImageFailed')
+                                    : t('productImageProcessing')}
+                              </Badge>
+                            </div>
+                            <span
+                              draggable={!reorderingImages}
+                              onDragStart={(event) =>
+                                handleDragStart(event, image.id)
+                              }
+                              onDragEnd={handleDragEnd}
+                              className="absolute end-2 top-2 flex size-9 cursor-grab items-center justify-center rounded-lg bg-surface/90 text-text-secondary shadow-sm active:cursor-grabbing"
+                              title={t('productImageDragHint')}
+                              aria-hidden="true"
                             >
-                              {t('productImageSaveAlt')}
-                            </Button>
-                            {!image.is_primary && (
+                              <Icon name="menu" size="sm" />
+                            </span>
+                          </div>
+
+                          <div className="mt-3 space-y-2">
+                            <Input
+                              label={t('productImageAlt')}
+                              value={altDrafts[image.id] ?? image.alt ?? ''}
+                              onChange={(event) =>
+                                setAltDrafts((current) => ({
+                                  ...current,
+                                  [image.id]: event.target.value,
+                                }))
+                              }
+                            />
+                            <div className="flex flex-wrap gap-2">
                               <Button
                                 size="xs"
                                 variant="outline"
-                                onClick={() => handleSetPrimary(image.id)}
+                                onClick={() => handleSaveAlt(image.id)}
                               >
-                                {t('productImageSetPrimary')}
+                                {t('productImageSaveAlt')}
                               </Button>
-                            )}
-                            {canDelete && (
-                              <Button
-                                size="xs"
-                                variant="ghost"
-                                className="text-error"
-                                onClick={() => setImageToDelete(image)}
-                              >
-                                {t('productImageDelete')}
-                              </Button>
-                            )}
+                              {!isPrimary && (
+                                <Button
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() => handleSetPrimary(image.id)}
+                                >
+                                  {t('productImageSetPrimary')}
+                                </Button>
+                              )}
+                              {isReady && (
+                                <Button
+                                  size="xs"
+                                  variant="outline"
+                                  onClick={() =>
+                                    triggerReplaceImage(image.id)
+                                  }
+                                  loading={replacingImageId === image.id}
+                                  disabled={
+                                    Boolean(replacingImageId) &&
+                                    replacingImageId !== image.id
+                                  }
+                                >
+                                  {t('productImageReplace')}
+                                </Button>
+                              )}
+                              {canDelete && (
+                                <Button
+                                  size="xs"
+                                  variant="ghost"
+                                  className="text-error"
+                                  onClick={() => setImageToDelete(image)}
+                                >
+                                  {t('productImageDelete')}
+                                </Button>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between gap-2 rounded-lg bg-surface-sunken px-2 py-1.5">
+                              <span className="flex min-w-0 items-center gap-1.5 text-xs text-text-tertiary">
+                                <Icon name="menu" size="xs" />
+                                <span className="truncate">
+                                  {t('productImageDragHint')}
+                                </span>
+                              </span>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <IconButton
+                                  name="chevronUp"
+                                  size="sm"
+                                  variant="ghost"
+                                  label={t('productImageMoveUp')}
+                                  onClick={() =>
+                                    handleMoveImage(image.id, -1)
+                                  }
+                                  disabled={index === 0 || reorderingImages}
+                                />
+                                <IconButton
+                                  name="chevronDown"
+                                  size="sm"
+                                  variant="ghost"
+                                  label={t('productImageMoveDown')}
+                                  onClick={() => handleMoveImage(image.id, 1)}
+                                  disabled={
+                                    index === images.length - 1 ||
+                                    reorderingImages
+                                  }
+                                />
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </li>
-                    ))}
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </>
@@ -679,32 +959,36 @@ export function AdminProductForm({ productId = null }) {
         )}
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Button
           variant="outline"
           onClick={() => setStep((current) => Math.max(current - 1, 0))}
           disabled={step === 0 || saving}
+          className="w-full sm:w-auto"
         >
           {t('productStepBack')}
         </Button>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           {step < STEPS.length - 1 && (
-            <Button onClick={goNext} disabled={saving}>
+            <Button
+              onClick={goNext}
+              disabled={saving}
+              className="w-full sm:w-auto"
+            >
               {t('productStepNext')}
             </Button>
           )}
-          <Button onClick={handleSubmit} loading={saving}>
+          <Button
+            variant={step === STEPS.length - 1 ? 'primary' : 'outline'}
+            onClick={handleSubmit}
+            loading={saving}
+            className="w-full sm:w-auto"
+          >
             {t('productSubmit')}
           </Button>
         </div>
       </div>
-
-      {isEdit && form.price !== '' && (
-        <p className="mt-3 text-sm text-text-tertiary">
-          {formatProductPrice(form.price, locale)}
-        </p>
-      )}
 
       <ConfirmDialog
         isOpen={Boolean(imageToDelete)}

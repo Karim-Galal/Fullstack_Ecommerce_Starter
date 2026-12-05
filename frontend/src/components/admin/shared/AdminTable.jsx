@@ -101,9 +101,7 @@ export function AdminTable({
                 return (
                   <tr
                     key={getRowKey(item)}
-                    className={`transition-colors hover:bg-surface-hover ${
-                      href ? 'cursor-pointer' : ''
-                    }`}
+                    className="transition-colors hover:bg-surface-hover"
                   >
                     {columns.map((column, index) => (
                       <td
@@ -113,7 +111,7 @@ export function AdminTable({
                         }`}
                       >
                         {index === 0 && href ? (
-                          <Link href={href} className="block">
+                          <Link href={href} className="block cursor-pointer">
                             {renderCell(column, item)}
                           </Link>
                         ) : (
