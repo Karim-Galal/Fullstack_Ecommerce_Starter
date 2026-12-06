@@ -22,8 +22,14 @@ import {
 } from '@/components/admin/shared/AdminTable';
 import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
 import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
+import { FormDraftDiscardDialog } from '@/components/admin/shared/FormDraftDiscardDialog';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
 import { useAdminViewMode } from '@/hooks/useAdminViewMode';
+import {
+  isFormDraftDirty,
+  readFormDraft,
+  useFormDraft,
+} from '@/hooks/useFormDraft';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatDate } from '@/lib/date';
 import { adminInvitationService } from '@/services/admin';
@@ -32,6 +38,8 @@ import { useAuthStore } from '@/stores/authStore';
 const PAGE_SIZE = 20;
 const STATUSES = ['pending', 'accepted', 'approved', 'rejected', 'revoked'];
 const TYPES = ['staff', 'master_admin'];
+
+const emptyForm = { email: '', type: 'staff' };
 
 export function AdminInvitationsPage() {
   const locale = useLocale();
@@ -46,7 +54,9 @@ export function AdminInvitationsPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [form, setForm] = useState({ email: '', type: 'staff' });
+  const [form, setForm] = useState(emptyForm);
+  const [baseline, setBaseline] = useState(emptyForm);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [formError, setFormError] = useState(null);
   const [fieldError, setFieldError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -70,6 +80,14 @@ export function AdminInvitationsPage() {
       perPage: PAGE_SIZE,
     });
 
+  const { discardDraft } = useFormDraft({
+    resource: 'invitations',
+    recordId: null,
+    value: form,
+    baseline,
+    enabled: dialogOpen && !saving,
+  });
+
   const hasActiveFilters =
     Boolean(debouncedSearch) ||
     Boolean(statusFilter) ||
@@ -83,10 +101,30 @@ export function AdminInvitationsPage() {
   };
 
   const openCreate = () => {
-    setForm({ email: '', type: 'staff' });
+    const restored = readFormDraft('invitations', null);
+
+    setBaseline(emptyForm);
+    setForm(restored ? { ...emptyForm, ...restored } : emptyForm);
     setFormError(null);
     setFieldError('');
+    setDiscardOpen(false);
     setDialogOpen(true);
+  };
+
+  const requestCancel = () => {
+    if (isFormDraftDirty(form, baseline)) {
+      setDiscardOpen(true);
+      return;
+    }
+
+    setDialogOpen(false);
+  };
+
+  const confirmDiscard = () => {
+    discardDraft();
+    setForm(baseline);
+    setDiscardOpen(false);
+    setDialogOpen(false);
   };
 
   const handleCreate = async () => {
@@ -104,12 +142,12 @@ export function AdminInvitationsPage() {
         type: form.type,
       });
 
+      discardDraft();
       setDialogOpen(false);
       setCreatedUrl(response?.invitation_url || '');
       setResultOpen(true);
       toast({ variant: 'success', description: t('invitationCreated') });
-      refresh();
-    } catch (requestError) {
+      refresh();    } catch (requestError) {
       setFormError(requestError);
       setFieldError(requestError?.errors?.email?.[0] || '');
       toast({
@@ -432,7 +470,7 @@ export function AdminInvitationsPage() {
         closeLabel={tCommon('close')}
         footer={
           <div className="flex justify-end gap-3">
-            <Button variant="ghost" onClick={() => setDialogOpen(false)} disabled={saving}>
+            <Button variant="ghost" onClick={requestCancel} disabled={saving}>
               {tCommon('cancel')}
             </Button>
             <Button onClick={handleCreate} loading={saving}>
@@ -514,6 +552,12 @@ export function AdminInvitationsPage() {
         cancelText={tCommon('cancel')}
         variant={actionType === 'approve' ? 'primary' : 'destructive'}
         isLoading={acting}
+      />
+
+      <FormDraftDiscardDialog
+        isOpen={discardOpen}
+        onClose={() => setDiscardOpen(false)}
+        onConfirm={confirmDiscard}
       />
     </div>
   );

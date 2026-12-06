@@ -24,8 +24,14 @@ import {
 } from '@/components/admin/shared/AdminTable';
 import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
 import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
+import { FormDraftDiscardDialog } from '@/components/admin/shared/FormDraftDiscardDialog';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
 import { useAdminViewMode } from '@/hooks/useAdminViewMode';
+import {
+  isFormDraftDirty,
+  readFormDraft,
+  useFormDraft,
+} from '@/hooks/useFormDraft';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatProductPrice } from '@/lib/product';
 import { storeConfig } from '@/config/store';
@@ -60,6 +66,8 @@ export function AdminShippingMethodsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [baseline, setBaseline] = useState(emptyForm);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [formError, setFormError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -81,6 +89,14 @@ export function AdminShippingMethodsPage() {
       perPage: PAGE_SIZE,
     });
 
+  const { discardDraft } = useFormDraft({
+    resource: 'shipping-methods',
+    recordId: editing?.id ?? null,
+    value: form,
+    baseline,
+    enabled: dialogOpen && !saving,
+  });
+
   const hasActiveFilters =
     Boolean(debouncedSearch) ||
     Boolean(activeFilter) ||
@@ -94,25 +110,50 @@ export function AdminShippingMethodsPage() {
   };
 
   const openCreate = () => {
+    const restored = readFormDraft('shipping-methods', null);
+
     setEditing(null);
-    setForm(emptyForm);
+    setBaseline(emptyForm);
+    setForm(restored ? { ...emptyForm, ...restored } : emptyForm);
     setFieldErrors({});
     setFormError(null);
+    setDiscardOpen(false);
     setDialogOpen(true);
   };
 
   const openEdit = (method) => {
-    setEditing(method);
-    setForm({
+    const serverForm = {
       name: method.name || '',
       description: method.description || '',
       price: String(method.price ?? ''),
       is_active: Boolean(method.is_active),
       is_default: Boolean(method.is_default),
-    });
+    };
+    const restored = readFormDraft('shipping-methods', method.id);
+
+    setEditing(method);
+    setBaseline(serverForm);
+    setForm(restored ? { ...serverForm, ...restored } : serverForm);
     setFieldErrors({});
     setFormError(null);
+    setDiscardOpen(false);
     setDialogOpen(true);
+  };
+
+  const requestCancel = () => {
+    if (isFormDraftDirty(form, baseline)) {
+      setDiscardOpen(true);
+      return;
+    }
+
+    setDialogOpen(false);
+  };
+
+  const confirmDiscard = () => {
+    discardDraft();
+    setForm(baseline);
+    setDiscardOpen(false);
+    setDialogOpen(false);
   };
 
   const updateField = (key, value) => {
@@ -155,6 +196,7 @@ export function AdminShippingMethodsPage() {
         toast({ variant: 'success', description: t('shippingCreated') });
       }
 
+      discardDraft();
       setDialogOpen(false);
       refresh();
     } catch (requestError) {
@@ -463,7 +505,7 @@ export function AdminShippingMethodsPage() {
         closeLabel={tCommon('close')}
         footer={
           <div className="flex justify-end gap-3">
-            <Button variant="ghost" onClick={() => setDialogOpen(false)} disabled={saving}>
+            <Button variant="ghost" onClick={requestCancel} disabled={saving}>
               {tCommon('cancel')}
             </Button>
             <Button onClick={handleSave} loading={saving}>
@@ -534,6 +576,12 @@ export function AdminShippingMethodsPage() {
         cancelText={tCommon('cancel')}
         variant="destructive"
         isLoading={deleting}
+      />
+
+      <FormDraftDiscardDialog
+        isOpen={discardOpen}
+        onClose={() => setDiscardOpen(false)}
+        onConfirm={confirmDiscard}
       />
     </div>
   );

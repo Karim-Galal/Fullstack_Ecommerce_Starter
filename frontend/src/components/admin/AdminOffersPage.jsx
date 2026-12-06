@@ -25,8 +25,14 @@ import {
 import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
 import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
 import { AdminProductPicker } from '@/components/admin/shared/AdminProductPicker';
+import { FormDraftDiscardDialog } from '@/components/admin/shared/FormDraftDiscardDialog';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
 import { useAdminViewMode } from '@/hooks/useAdminViewMode';
+import {
+  isFormDraftDirty,
+  readFormDraft,
+  useFormDraft,
+} from '@/hooks/useFormDraft';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatDateTime, toDateTimeLocalValue } from '@/lib/date';
 import { formatProductPrice } from '@/lib/product';
@@ -67,6 +73,8 @@ export function AdminOffersPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [baseline, setBaseline] = useState(emptyForm);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [knownProducts, setKnownProducts] = useState([]);
   const [formError, setFormError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -88,6 +96,14 @@ export function AdminOffersPage() {
       perPage: PAGE_SIZE,
     });
 
+  const { discardDraft } = useFormDraft({
+    resource: 'offers',
+    recordId: editing?.id ?? null,
+    value: form,
+    baseline,
+    enabled: dialogOpen && !saving,
+  });
+
   const hasActiveFilters =
     Boolean(debouncedSearch) ||
     Boolean(activeFilter) ||
@@ -101,17 +117,20 @@ export function AdminOffersPage() {
   };
 
   const openCreate = () => {
+    const restored = readFormDraft('offers', null);
+
     setEditing(null);
-    setForm(emptyForm);
+    setBaseline(emptyForm);
+    setForm(restored ? { ...emptyForm, ...restored } : emptyForm);
     setKnownProducts([]);
     setFieldErrors({});
     setFormError(null);
+    setDiscardOpen(false);
     setDialogOpen(true);
   };
 
   const openEdit = (offer) => {
-    setEditing(offer);
-    setForm({
+    const serverForm = {
       name: offer.name || '',
       type: offer.type || 'percentage',
       value: offer.value === null || offer.value === undefined ? '' : String(offer.value),
@@ -127,11 +146,33 @@ export function AdminOffersPage() {
       ends_at: toDateTimeLocalValue(offer.ends_at),
       is_active: Boolean(offer.is_active),
       product_ids: (offer.products || []).map((product) => product.id),
-    });
+    };
+    const restored = readFormDraft('offers', offer.id);
+
+    setEditing(offer);
+    setBaseline(serverForm);
+    setForm(restored ? { ...serverForm, ...restored } : serverForm);
     setKnownProducts(offer.products || []);
     setFieldErrors({});
     setFormError(null);
+    setDiscardOpen(false);
     setDialogOpen(true);
+  };
+
+  const requestCancel = () => {
+    if (isFormDraftDirty(form, baseline)) {
+      setDiscardOpen(true);
+      return;
+    }
+
+    setDialogOpen(false);
+  };
+
+  const confirmDiscard = () => {
+    discardDraft();
+    setForm(baseline);
+    setDiscardOpen(false);
+    setDialogOpen(false);
   };
 
   const updateField = (key, value) => {
@@ -205,6 +246,7 @@ export function AdminOffersPage() {
         toast({ variant: 'success', description: t('offerCreated') });
       }
 
+      discardDraft();
       setDialogOpen(false);
       refresh();
     } catch (requestError) {
@@ -496,7 +538,7 @@ export function AdminOffersPage() {
         closeLabel={tCommon('close')}
         footer={
           <div className="flex justify-end gap-3">
-            <Button variant="ghost" onClick={() => setDialogOpen(false)} disabled={saving}>
+            <Button variant="ghost" onClick={requestCancel} disabled={saving}>
               {tCommon('cancel')}
             </Button>
             <Button onClick={handleSave} loading={saving}>
@@ -623,6 +665,12 @@ export function AdminOffersPage() {
         cancelText={tCommon('cancel')}
         variant="destructive"
         isLoading={deleting}
+      />
+
+      <FormDraftDiscardDialog
+        isOpen={discardOpen}
+        onClose={() => setDiscardOpen(false)}
+        onConfirm={confirmDiscard}
       />
     </div>
   );

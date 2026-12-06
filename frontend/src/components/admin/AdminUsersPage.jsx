@@ -23,8 +23,14 @@ import {
 } from '@/components/admin/shared/AdminTable';
 import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
 import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
+import { FormDraftDiscardDialog } from '@/components/admin/shared/FormDraftDiscardDialog';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
 import { useAdminViewMode } from '@/hooks/useAdminViewMode';
+import {
+  isFormDraftDirty,
+  readFormDraft,
+  useFormDraft,
+} from '@/hooks/useFormDraft';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatDate } from '@/lib/date';
 import {
@@ -46,6 +52,9 @@ const emptyForm = {
   status: 'active',
   permissions: [],
 };
+
+// Never persist credentials in sessionStorage drafts.
+const USER_DRAFT_OMIT = ['password', 'password_confirmation'];
 
 const permissionModuleLabels = {
   products: 'products',
@@ -102,6 +111,8 @@ export function AdminUsersPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [baseline, setBaseline] = useState(emptyForm);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [formError, setFormError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -123,6 +134,15 @@ export function AdminUsersPage() {
       perPage: PAGE_SIZE,
     });
 
+  const { discardDraft } = useFormDraft({
+    resource: 'users',
+    recordId: editing?.id ?? null,
+    value: form,
+    baseline,
+    enabled: dialogOpen && !saving,
+    omitKeys: USER_DRAFT_OMIT,
+  });
+
   const hasActiveFilters =
     Boolean(debouncedSearch) ||
     Boolean(roleFilter) ||
@@ -136,16 +156,19 @@ export function AdminUsersPage() {
   };
 
   const openCreate = () => {
+    const restored = readFormDraft('users', null, USER_DRAFT_OMIT);
+
     setEditing(null);
-    setForm(emptyForm);
+    setBaseline(emptyForm);
+    setForm(restored ? { ...emptyForm, ...restored } : emptyForm);
     setFieldErrors({});
     setFormError(null);
+    setDiscardOpen(false);
     setDialogOpen(true);
   };
 
   const openEdit = (user) => {
-    setEditing(user);
-    setForm({
+    const serverForm = {
       name: user.name || '',
       email: user.email || '',
       password: '',
@@ -153,10 +176,32 @@ export function AdminUsersPage() {
       role: user.role === 'master_admin' ? 'staff' : user.role || 'staff',
       status: user.status === 'pending_approval' ? 'inactive' : user.status || 'active',
       permissions: Array.isArray(user.permissions) ? user.permissions : [],
-    });
+    };
+    const restored = readFormDraft('users', user.id, USER_DRAFT_OMIT);
+
+    setEditing(user);
+    setBaseline(serverForm);
+    setForm(restored ? { ...serverForm, ...restored } : serverForm);
     setFieldErrors({});
     setFormError(null);
+    setDiscardOpen(false);
     setDialogOpen(true);
+  };
+
+  const requestCancel = () => {
+    if (isFormDraftDirty(form, baseline, USER_DRAFT_OMIT)) {
+      setDiscardOpen(true);
+      return;
+    }
+
+    setDialogOpen(false);
+  };
+
+  const confirmDiscard = () => {
+    discardDraft();
+    setForm(baseline);
+    setDiscardOpen(false);
+    setDialogOpen(false);
   };
 
   const updateField = (key, value) => {
@@ -224,6 +269,7 @@ export function AdminUsersPage() {
         toast({ variant: 'success', description: t('userCreated') });
       }
 
+      discardDraft();
       setDialogOpen(false);
       refresh();
     } catch (requestError) {
@@ -550,7 +596,7 @@ export function AdminUsersPage() {
         closeLabel={tCommon('close')}
         footer={
           <div className="flex justify-end gap-3">
-            <Button variant="ghost" onClick={() => setDialogOpen(false)} disabled={saving}>
+            <Button variant="ghost" onClick={requestCancel} disabled={saving}>
               {tCommon('cancel')}
             </Button>
             <Button onClick={handleSave} loading={saving}>
@@ -686,6 +732,12 @@ export function AdminUsersPage() {
         cancelText={tCommon('cancel')}
         variant="destructive"
         isLoading={deleting}
+      />
+
+      <FormDraftDiscardDialog
+        isOpen={discardOpen}
+        onClose={() => setDiscardOpen(false)}
+        onConfirm={confirmDiscard}
       />
     </div>
   );

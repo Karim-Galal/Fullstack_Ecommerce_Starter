@@ -6,7 +6,7 @@ import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/overlays/Dialog';
 import { ConfirmDialog } from '@/components/ui/overlays/ConfirmDialog';
-import { Input } from '@/components/ui/Input';
+import { Input, Select } from '@/components/ui/Input';
 import { IconButton } from '@/components/ui/actions/IconButton';
 import { Switch } from '@/components/ui/forms/Switch';
 import { SearchInput } from '@/components/ui/forms/SearchInput';
@@ -24,8 +24,14 @@ import {
 } from '@/components/admin/shared/AdminTable';
 import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
 import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
+import { FormDraftDiscardDialog } from '@/components/admin/shared/FormDraftDiscardDialog';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
 import { useAdminViewMode } from '@/hooks/useAdminViewMode';
+import {
+  isFormDraftDirty,
+  readFormDraft,
+  useFormDraft,
+} from '@/hooks/useFormDraft';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { getCollectionName, getProductName, getTranslation } from '@/lib/product';
 import {
@@ -60,13 +66,17 @@ export function AdminCollectionsPage() {
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
+  const [statusFilter, setStatusFilter] = useState('');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [baseline, setBaseline] = useState(emptyForm);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [formError, setFormError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [actionCollectionId, setActionCollectionId] = useState(null);
   const [products, setProducts] = useState([]);
   const [productSearch, setProductSearch] = useState('');
 
@@ -75,10 +85,21 @@ export function AdminCollectionsPage() {
   const { items, pagination, status, error, page, setPage, refresh, isRefreshing } =
     useAdminList({
       fetchPage: adminCollectionService.list,
-      query: { search: debouncedSearch || undefined },
+      query: {
+        search: debouncedSearch || undefined,
+        is_active: statusFilter || undefined,
+      },
       enabled: canView,
       perPage: PAGE_SIZE,
     });
+
+  const { discardDraft } = useFormDraft({
+    resource: 'collections',
+    recordId: editing?.id ?? null,
+    value: form,
+    baseline,
+    enabled: dialogOpen && !saving,
+  });
 
   useEffect(() => {
     if (!dialogOpen || products.length > 0) return;
@@ -101,20 +122,30 @@ export function AdminCollectionsPage() {
     );
   }, [products, productSearch, locale]);
 
+  const hasActiveFilters = Boolean(debouncedSearch) || Boolean(statusFilter);
+
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('');
+    setPage(1);
+  };
+
   const openCreate = () => {
+    const restored = readFormDraft('collections', null);
+
     setEditing(null);
-    setForm(emptyForm);
+    setBaseline(emptyForm);
+    setForm(restored ? { ...emptyForm, ...restored } : emptyForm);
     setProductSearch('');
     setFormError(null);
+    setDiscardOpen(false);
     setDialogOpen(true);
   };
 
   const openEdit = (collection) => {
     const en = getTranslation(collection.translations, 'en');
     const ar = getTranslation(collection.translations, 'ar');
-
-    setEditing(collection);
-    setForm({
+    const serverForm = {
       name_en: en?.name || '',
       name_ar: ar?.name || '',
       description_en: en?.description || '',
@@ -123,10 +154,32 @@ export function AdminCollectionsPage() {
       sort_order: String(collection.sort_order ?? 0),
       is_active: Boolean(collection.is_active),
       product_ids: (collection.products || []).map((product) => product.id),
-    });
+    };
+    const restored = readFormDraft('collections', collection.id);
+
+    setEditing(collection);
+    setBaseline(serverForm);
+    setForm(restored ? { ...serverForm, ...restored } : serverForm);
     setProductSearch('');
     setFormError(null);
+    setDiscardOpen(false);
     setDialogOpen(true);
+  };
+
+  const requestCancel = () => {
+    if (isFormDraftDirty(form, baseline)) {
+      setDiscardOpen(true);
+      return;
+    }
+
+    setDialogOpen(false);
+  };
+
+  const confirmDiscard = () => {
+    discardDraft();
+    setForm(baseline);
+    setDiscardOpen(false);
+    setDialogOpen(false);
   };
 
   const updateField = (key, value) => {
@@ -187,6 +240,7 @@ export function AdminCollectionsPage() {
         toast({ variant: 'success', description: t('collectionCreated') });
       }
 
+      discardDraft();
       setDialogOpen(false);
       refresh();
     } catch (requestError) {
@@ -217,6 +271,49 @@ export function AdminCollectionsPage() {
       });
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleToggleActive = async (collection) => {
+    if (actionCollectionId) return;
+
+    const nextActive = !collection.is_active;
+    setActionCollectionId(collection.id);
+
+    try {
+      const updated = await adminCollectionService.update(collection.id, {
+        is_active: nextActive,
+      });
+
+      setItems((current) =>
+        current.map((item) =>
+          item.id === collection.id
+            ? { ...item, ...(updated || {}), is_active: nextActive }
+            : item
+        )
+      );
+
+      if (statusFilter) {
+        refresh();
+      }
+
+      toast({
+        variant: 'success',
+        description: nextActive
+          ? t('collectionActivated')
+          : t('collectionDeactivated'),
+      });
+    } catch (requestError) {
+      toast({
+        variant: 'destructive',
+        description: getApiErrorMessage(
+          requestError,
+          tCommon,
+          t('collectionStatusUpdateError')
+        ),
+      });
+    } finally {
+      setActionCollectionId(null);
     }
   };
 
@@ -279,23 +376,42 @@ export function AdminCollectionsPage() {
       />
 
       <AdminFiltersSection
-        showClear={Boolean(search)}
-        onClear={() => setSearch('')}
+        showClear={hasActiveFilters}
+        onClear={clearFilters}
       >
-        <SearchInput
-          id="admin-collection-search"
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
-          onClear={() => setSearch('')}
-          placeholder={t('collectionsSearchPlaceholder')}
-          label={t('searchLabel')}
-          showLabel
-          clearLabel={tCommon('clear')}
-          className="w-full max-w-md"
-        />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <SearchInput
+            id="admin-collection-search"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+            onClear={() => {
+              setSearch('');
+              setPage(1);
+            }}
+            placeholder={t('collectionsSearchPlaceholder')}
+            label={t('searchLabel')}
+            showLabel
+            clearLabel={tCommon('clear')}
+            className="w-full"
+          />
+          <Select
+            id="admin-collection-status"
+            label={t('collectionStatusFilter')}
+            value={statusFilter}
+            options={[
+              { value: '', label: t('collectionsAllStatuses') },
+              { value: '1', label: tCommon('active') },
+              { value: '0', label: tCommon('inactive') },
+            ]}
+            onChange={(event) => {
+              setStatusFilter(event.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
       </AdminFiltersSection>
 
       <div className="mt-5">
@@ -328,16 +444,18 @@ export function AdminCollectionsPage() {
         {status === 'ready' && items.length === 0 && (
           <EmptyState
             icon="layers"
-            title={debouncedSearch ? t('noResults') : t('emptyTitle')}
+            title={hasActiveFilters ? t('noResults') : t('emptyTitle')}
             description={
-              debouncedSearch ? t('emptyFilteredText') : t('collectionsEmptyText')
+              hasActiveFilters
+                ? t('emptyFilteredText')
+                : t('collectionsEmptyText')
             }
             action={
-              debouncedSearch ? (
+              hasActiveFilters ? (
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setSearch('')}
+                  onClick={clearFilters}
                 >
                   {t('clearFilters')}
                 </Button>
@@ -356,6 +474,25 @@ export function AdminCollectionsPage() {
 
                 return (
                   <div className="flex items-center justify-end gap-1">
+                    {canEdit && (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          handleToggleActive(collection);
+                        }}
+                        loading={actionCollectionId === collection.id}
+                        disabled={
+                          Boolean(actionCollectionId) &&
+                          actionCollectionId !== collection.id
+                        }
+                      >
+                        {collection.is_active
+                          ? t('collectionDeactivate')
+                          : t('collectionActivate')}
+                      </Button>
+                    )}
                     {canEdit && (
                       <IconButton
                         name="edit"
@@ -427,7 +564,7 @@ export function AdminCollectionsPage() {
           <div className="flex justify-end gap-3">
             <Button
               variant="ghost"
-              onClick={() => setDialogOpen(false)}
+              onClick={requestCancel}
               disabled={saving}
             >
               {tCommon('cancel')}
@@ -570,6 +707,12 @@ export function AdminCollectionsPage() {
         cancelText={tCommon('cancel')}
         variant="destructive"
         isLoading={deleting}
+      />
+
+      <FormDraftDiscardDialog
+        isOpen={discardOpen}
+        onClose={() => setDiscardOpen(false)}
+        onConfirm={confirmDiscard}
       />
     </div>
   );

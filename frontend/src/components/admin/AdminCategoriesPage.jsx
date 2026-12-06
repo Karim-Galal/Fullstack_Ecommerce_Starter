@@ -23,8 +23,14 @@ import {
   AdminTableSkeleton,
 } from '@/components/admin/shared/AdminTable';
 import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
+import { FormDraftDiscardDialog } from '@/components/admin/shared/FormDraftDiscardDialog';
 import { useAdminList } from '@/hooks/useAdminList';
 import { useAdminViewMode } from '@/hooks/useAdminViewMode';
+import {
+  isFormDraftDirty,
+  readFormDraft,
+  useFormDraft,
+} from '@/hooks/useFormDraft';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { getCategoryName, getTranslation } from '@/lib/product';
 import { adminCategoryService } from '@/services/admin';
@@ -76,6 +82,24 @@ function getCategoryDisplayName(category, locale) {
   return (getCategoryName(category, locale) || '').trim();
 }
 
+/**
+ * Fixed-width hierarchy slot shared by every category name. Parent rows keep
+ * the slot empty so all names (and the slug below them) start at the same
+ * horizontal position. The corner uses logical borders, so it mirrors in RTL.
+ */
+function CategoryHierarchyIndicator({ depth }) {
+  return (
+    <span
+      className="flex w-4 shrink-0 justify-center pt-0.5"
+      aria-hidden="true"
+    >
+      {depth > 0 && (
+        <span className="block size-2.5 rounded-es-sm border-b border-s border-border" />
+      )}
+    </span>
+  );
+}
+
 export function AdminCategoriesPage() {
   const locale = useLocale();
   const t = useTranslations('admin');
@@ -94,6 +118,8 @@ export function AdminCategoriesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [baseline, setBaseline] = useState(emptyForm);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [formError, setFormError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -109,6 +135,14 @@ export function AdminCategoriesPage() {
       query: {},
       enabled: canView,
     });
+
+  const { discardDraft } = useFormDraft({
+    resource: 'categories',
+    recordId: editing?.id ?? null,
+    value: form,
+    baseline,
+    enabled: dialogOpen && !saving,
+  });
 
   const flatCategories = useMemo(() => flattenHierarchy(items), [items]);
 
@@ -216,28 +250,52 @@ export function AdminCategoriesPage() {
   );
 
   const openCreate = () => {
+    const restored = readFormDraft('categories', null);
+
     setEditing(null);
-    setForm(emptyForm);
+    setBaseline(emptyForm);
+    setForm(restored ? { ...emptyForm, ...restored } : emptyForm);
     setFieldErrors({});
     setFormError(null);
+    setDiscardOpen(false);
     setDialogOpen(true);
   };
 
   const openEdit = (category) => {
     const en = getTranslation(category.translations, 'en');
     const ar = getTranslation(category.translations, 'ar');
-
-    setEditing(category);
-    setForm({
+    const serverForm = {
       name_en: en?.name || '',
       name_ar: ar?.name || '',
       parent_id: category.parent_id ? String(category.parent_id) : '',
       sort_order: String(category.sort_order ?? 0),
       is_active: Boolean(category.is_active),
-    });
+    };
+    const restored = readFormDraft('categories', category.id);
+
+    setEditing(category);
+    setBaseline(serverForm);
+    setForm(restored ? { ...serverForm, ...restored } : serverForm);
     setFieldErrors({});
     setFormError(null);
+    setDiscardOpen(false);
     setDialogOpen(true);
+  };
+
+  const requestCancel = () => {
+    if (isFormDraftDirty(form, baseline)) {
+      setDiscardOpen(true);
+      return;
+    }
+
+    setDialogOpen(false);
+  };
+
+  const confirmDiscard = () => {
+    discardDraft();
+    setForm(baseline);
+    setDiscardOpen(false);
+    setDialogOpen(false);
   };
 
   const updateField = (key, value) => {
@@ -278,6 +336,7 @@ export function AdminCategoriesPage() {
         toast({ variant: 'success', description: t('categoryCreated') });
       }
 
+      discardDraft();
       setDialogOpen(false);
       refresh();
     } catch (requestError) {
@@ -364,16 +423,16 @@ export function AdminCategoriesPage() {
       key: 'name',
       label: t('categoryNameEn'),
       render: (category) => (
-        <div>
-          <span
-            className="block font-medium text-text-primary"
-            style={{ paddingInlineStart: `${category.depth * 1.25}rem` }}
-          >
-            {getCategoryDisplayName(category, locale) || '—'}
-          </span>
-          <span className="mt-0.5 block text-xs text-text-tertiary">
-            {category.slug}
-          </span>
+        <div className="flex items-start gap-2">
+          <CategoryHierarchyIndicator depth={category.depth} />
+          <div className="min-w-0">
+            <span className="block font-medium text-text-primary">
+              {getCategoryDisplayName(category, locale) || '—'}
+            </span>
+            <span className="mt-0.5 block text-xs text-text-tertiary">
+              {category.slug}
+            </span>
+          </div>
         </div>
       ),
     },
@@ -568,13 +627,16 @@ export function AdminCategoriesPage() {
             view={view}
             renderCard={(category) => (
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-text-primary">
-                    {getCategoryDisplayName(category, locale)}
-                  </p>
-                  <p className="mt-0.5 truncate text-xs text-text-tertiary">
-                    {category.slug}
-                  </p>
+                <div className="flex min-w-0 items-start gap-2">
+                  <CategoryHierarchyIndicator depth={category.depth} />
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-text-primary">
+                      {getCategoryDisplayName(category, locale)}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-text-tertiary">
+                      {category.slug}
+                    </p>
+                  </div>
                 </div>
                 <AdminStatusBadge
                   status={category.is_active ? 'active' : 'inactive'}
@@ -598,7 +660,7 @@ export function AdminCategoriesPage() {
           <div className="flex justify-end gap-3">
             <Button
               variant="ghost"
-              onClick={() => setDialogOpen(false)}
+              onClick={requestCancel}
               disabled={saving}
             >
               {tCommon('cancel')}
@@ -668,6 +730,12 @@ export function AdminCategoriesPage() {
         cancelText={tCommon('cancel')}
         variant="destructive"
         isLoading={deleting}
+      />
+
+      <FormDraftDiscardDialog
+        isOpen={discardOpen}
+        onClose={() => setDiscardOpen(false)}
+        onConfirm={confirmDiscard}
       />
     </div>
   );

@@ -87,7 +87,7 @@ export function AdminTable({
                 {actions && (
                   <th
                     scope="col"
-                    className="whitespace-nowrap bg-surface-elevated px-4 py-3 text-end"
+                    className="sticky end-0 z-10 whitespace-nowrap border-s border-border bg-surface-elevated px-4 py-3 text-end"
                   >
                     <span className="sr-only">{actionsLabel}</span>
                   </th>
@@ -101,7 +101,7 @@ export function AdminTable({
                 return (
                   <tr
                     key={getRowKey(item)}
-                    className="transition-colors hover:bg-surface-hover"
+                    className="group transition-colors hover:bg-surface-hover"
                   >
                     {columns.map((column, index) => (
                       <td
@@ -120,7 +120,7 @@ export function AdminTable({
                       </td>
                     ))}
                     {actions && (
-                      <td className="px-4 py-3 text-end align-top">
+                      <td className="sticky end-0 z-10 border-s border-border bg-surface px-4 py-3 text-end align-top group-hover:bg-surface-hover">
                         {actions(item)}
                       </td>
                     )}
