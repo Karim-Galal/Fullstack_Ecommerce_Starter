@@ -35,6 +35,10 @@ import {
   useFormDraft,
 } from '@/hooks/useFormDraft';
 import { getApiErrorMessage } from '@/lib/api-error';
+import {
+  normalizeBulkActionResult,
+  partitionSelectionByStatus,
+} from '@/lib/bulk-actions';
 import { getCollectionName, getProductName, getTranslation } from '@/lib/product';
 import {
   adminCollectionService,
@@ -43,6 +47,21 @@ import {
 import { useAuthStore } from '@/stores/authStore';
 
 const PAGE_SIZE = 15;
+
+const BULK_RESULT_MESSAGES = {
+  activate: {
+    success: 'collectionsBulkActivateSuccess',
+    partial: 'collectionsBulkActivatePartial',
+  },
+  deactivate: {
+    success: 'collectionsBulkDeactivateSuccess',
+    partial: 'collectionsBulkDeactivatePartial',
+  },
+  delete: {
+    success: 'collectionsBulkDeleteSuccess',
+    partial: 'collectionsBulkDeletePartial',
+  },
+};
 
 const emptyForm = {
   name_en: '',
@@ -111,6 +130,14 @@ export function AdminCollectionsPage() {
     items,
     resetKey: `${debouncedSearch}|${statusFilter}|${page}`,
   });
+
+  const selectedRecords = items.filter((item) =>
+    selection.selectedIdSet.has(item.id)
+  );
+  const selectionStatus = partitionSelectionByStatus(
+    selectedRecords,
+    (collection) => collection.is_active
+  );
 
   const { discardDraft } = useFormDraft({
     resource: 'collections',
@@ -337,40 +364,40 @@ export function AdminCollectionsPage() {
   };
 
   const runBulkAction = async (action) => {
-    if (bulkBusy || selection.selectedCount === 0) return;
+    if (bulkBusy) return;
 
-    const ids = selection.selectedIds;
+    const ids =
+      action === 'activate'
+        ? selectionStatus.inactive.map((collection) => collection.id)
+        : action === 'deactivate'
+          ? selectionStatus.active.map((collection) => collection.id)
+          : selection.selectedIds;
+
+    if (ids.length === 0) return;
 
     setBulkBusy(true);
     setBulkActionKey(action);
 
     try {
       const result = await adminCollectionService.bulkActions(ids, action);
-      const requested = Number(result?.requested ?? ids.length);
-      const successful = Number(result?.successful ?? 0);
-      const failed = Number(result?.failed ?? 0);
+      const outcome = normalizeBulkActionResult(result, ids.length);
+      const messages = BULK_RESULT_MESSAGES[action];
 
-      if (failed > 0) {
-        toast({
-          variant: 'destructive',
-          description: t('bulkActionPartial', {
-            successful,
-            requested,
-          }),
-        });
-      } else if (action === 'delete') {
-        toast({
-          variant: 'success',
-          description: t('bulkDeleteSuccess', { count: successful }),
-        });
-      } else {
-        toast({
-          variant: 'success',
-          description: t('bulkActionSuccess', { count: successful }),
-        });
+      toast({
+        variant: outcome.status === 'success' ? 'success' : 'destructive',
+        description:
+          outcome.status === 'success'
+            ? t(messages.success, { count: outcome.successful })
+            : t(messages.partial, {
+                successful: outcome.successful,
+                failed: outcome.failed,
+              }),
+      });
+
+      if (outcome.successful > 0) {
+        selection.clearSelection();
       }
 
-      selection.clearSelection();
       refresh();
     } catch (bulkError) {
       toast({
@@ -395,17 +422,25 @@ export function AdminCollectionsPage() {
   };
 
   const bulkActions = [
-    ...(canEdit
+    ...(canEdit && selectionStatus.canActivate
       ? [
           {
             key: 'activate',
             label: t('bulkActivate'),
+            compactLabel: t('collectionActivate'),
+            icon: 'success',
             onClick: () => runBulkAction('activate'),
             loading: bulkBusy && bulkActionKey === 'activate',
           },
+        ]
+      : []),
+    ...(canEdit && selectionStatus.canDeactivate
+      ? [
           {
             key: 'deactivate',
             label: t('bulkDeactivate'),
+            compactLabel: t('collectionDeactivate'),
+            icon: 'viewOff',
             onClick: () => runBulkAction('deactivate'),
             loading: bulkBusy && bulkActionKey === 'deactivate',
           },
@@ -416,6 +451,8 @@ export function AdminCollectionsPage() {
           {
             key: 'delete',
             label: t('bulkDelete'),
+            compactLabel: tCommon('delete'),
+            icon: 'delete',
             variant: 'destructive',
             onClick: requestBulkDelete,
             loading: bulkBusy && bulkActionKey === 'delete',
@@ -471,7 +508,7 @@ export function AdminCollectionsPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-6xl pb-24">
       <AdminPageHeader
         title={t('collections')}
         description={t('collectionsIntro')}
@@ -533,16 +570,12 @@ export function AdminCollectionsPage() {
         />
       </div>
 
-      {selection.selectedCount > 0 && (
-        <div className="mt-3">
-          <AdminBulkActions
-            selectedCount={selection.selectedCount}
-            onClear={selection.clearSelection}
-            actions={bulkActions}
-            busy={bulkBusy}
-          />
-        </div>
-      )}
+      <AdminBulkActions
+        selectedCount={selection.selectedCount}
+        onClear={selection.clearSelection}
+        actions={bulkActions}
+        busy={bulkBusy}
+      />
 
       <div className="mt-3">
         {status === 'loading' && <AdminTableSkeleton columns={4} view={view} />}
@@ -643,6 +676,7 @@ export function AdminCollectionsPage() {
               isIndeterminate={selection.isIndeterminate}
               selectAllLabel={t('bulkSelectAll')}
               selectRowLabel={t('bulkSelectRow')}
+              rowSelectionActive={selection.selectedCount > 0}
               getSelectionLabel={(collection) =>
                 getCollectionName(collection, locale)
               }

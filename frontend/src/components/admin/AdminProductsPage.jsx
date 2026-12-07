@@ -31,6 +31,10 @@ import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
 import { useAdminViewMode } from '@/hooks/useAdminViewMode';
 import { useBulkSelection } from '@/hooks/useBulkSelection';
 import { getApiErrorMessage } from '@/lib/api-error';
+import {
+  normalizeBulkActionResult,
+  partitionSelectionByStatus,
+} from '@/lib/bulk-actions';
 import { formatDate } from '@/lib/date';
 import {
   formatProductPrice,
@@ -43,6 +47,21 @@ import { useAuthStore } from '@/stores/authStore';
 
 const PAGE_SIZE = 15;
 const DEFAULT_SORT = 'created_at:desc';
+
+const BULK_RESULT_MESSAGES = {
+  activate: {
+    success: 'productsBulkActivateSuccess',
+    partial: 'productsBulkActivatePartial',
+  },
+  deactivate: {
+    success: 'productsBulkDeactivateSuccess',
+    partial: 'productsBulkDeactivatePartial',
+  },
+  delete: {
+    success: 'productsBulkDeleteSuccess',
+    partial: 'productsBulkDeletePartial',
+  },
+};
 
 export function AdminProductsPage() {
   const locale = useLocale();
@@ -101,6 +120,14 @@ export function AdminProductsPage() {
     items,
     resetKey: `${normalizedSearch}|${statusFilter}|${stockFilter}|${sortValue}|${page}`,
   });
+
+  const selectedRecords = items.filter((item) =>
+    selection.selectedIdSet.has(item.id)
+  );
+  const selectionStatus = partitionSelectionByStatus(
+    selectedRecords,
+    (product) => product.is_active
+  );
 
   if (!canView) {
     return (
@@ -193,40 +220,40 @@ export function AdminProductsPage() {
   };
 
   const runBulkAction = async (action) => {
-    if (bulkBusy || selection.selectedCount === 0) return;
+    if (bulkBusy) return;
 
-    const ids = selection.selectedIds;
+    const ids =
+      action === 'activate'
+        ? selectionStatus.inactive.map((product) => product.id)
+        : action === 'deactivate'
+          ? selectionStatus.active.map((product) => product.id)
+          : selection.selectedIds;
+
+    if (ids.length === 0) return;
 
     setBulkBusy(true);
     setBulkActionKey(action);
 
     try {
       const result = await adminProductService.bulkActions(ids, action);
-      const requested = Number(result?.requested ?? ids.length);
-      const successful = Number(result?.successful ?? 0);
-      const failed = Number(result?.failed ?? 0);
+      const outcome = normalizeBulkActionResult(result, ids.length);
+      const messages = BULK_RESULT_MESSAGES[action];
 
-      if (failed > 0) {
-        toast({
-          variant: 'destructive',
-          description: t('bulkActionPartial', {
-            successful,
-            requested,
-          }),
-        });
-      } else if (action === 'delete') {
-        toast({
-          variant: 'success',
-          description: t('bulkDeleteSuccess', { count: successful }),
-        });
-      } else {
-        toast({
-          variant: 'success',
-          description: t('bulkActionSuccess', { count: successful }),
-        });
+      toast({
+        variant: outcome.status === 'success' ? 'success' : 'destructive',
+        description:
+          outcome.status === 'success'
+            ? t(messages.success, { count: outcome.successful })
+            : t(messages.partial, {
+                successful: outcome.successful,
+                failed: outcome.failed,
+              }),
+      });
+
+      if (outcome.successful > 0) {
+        selection.clearSelection();
       }
 
-      selection.clearSelection();
       refresh();
     } catch (bulkError) {
       toast({
@@ -251,17 +278,25 @@ export function AdminProductsPage() {
   };
 
   const bulkActions = [
-    ...(canEdit
+    ...(canEdit && selectionStatus.canActivate
       ? [
           {
             key: 'activate',
             label: t('bulkActivate'),
+            compactLabel: t('productActivate'),
+            icon: 'success',
             onClick: () => runBulkAction('activate'),
             loading: bulkBusy && bulkActionKey === 'activate',
           },
+        ]
+      : []),
+    ...(canEdit && selectionStatus.canDeactivate
+      ? [
           {
             key: 'deactivate',
             label: t('bulkDeactivate'),
+            compactLabel: t('productDeactivate'),
+            icon: 'viewOff',
             onClick: () => runBulkAction('deactivate'),
             loading: bulkBusy && bulkActionKey === 'deactivate',
           },
@@ -272,6 +307,8 @@ export function AdminProductsPage() {
           {
             key: 'delete',
             label: t('bulkDelete'),
+            compactLabel: tCommon('delete'),
+            icon: 'delete',
             variant: 'destructive',
             onClick: requestBulkDelete,
             loading: bulkBusy && bulkActionKey === 'delete',
@@ -476,7 +513,7 @@ export function AdminProductsPage() {
     status === 'loading' || (status !== 'ready' && isRefreshing);
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-6xl pb-24">
       <AdminPageHeader
         title={t('products')}
         description={t('productsIntro')}
@@ -567,16 +604,12 @@ export function AdminProductsPage() {
         />
       </div>
 
-      {selection.selectedCount > 0 && (
-        <div className="mt-3">
-          <AdminBulkActions
-            selectedCount={selection.selectedCount}
-            onClear={selection.clearSelection}
-            actions={bulkActions}
-            busy={bulkBusy}
-          />
-        </div>
-      )}
+      <AdminBulkActions
+        selectedCount={selection.selectedCount}
+        onClear={selection.clearSelection}
+        actions={bulkActions}
+        busy={bulkBusy}
+      />
 
       <div className="mt-3" aria-busy={isRefreshing}>
         {showSkeleton && <AdminTableSkeleton columns={7} view={view} />}
@@ -639,6 +672,7 @@ export function AdminProductsPage() {
               isIndeterminate={selection.isIndeterminate}
               selectAllLabel={t('bulkSelectAll')}
               selectRowLabel={t('bulkSelectRow')}
+              rowSelectionActive={selection.selectedCount > 0}
               getSelectionLabel={(product) =>
                 getProductName(product, locale) || t('productsUntitled')
               }

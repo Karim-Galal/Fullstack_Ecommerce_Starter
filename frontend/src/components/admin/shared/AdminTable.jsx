@@ -6,6 +6,30 @@ import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { TableSkeleton } from '@/components/ui/skeletons/TableSkeleton';
 
+// Clicks on these elements keep their own behavior and must not toggle the
+// surrounding row/card selection.
+const INTERACTIVE_TARGET_SELECTOR = [
+  'a',
+  'button',
+  'input',
+  'select',
+  'textarea',
+  'label',
+  'summary',
+  '[role="button"]',
+  '[role="checkbox"]',
+  '[role="link"]',
+  '[role="menuitem"]',
+  '[role="menuitemcheckbox"]',
+  '[role="menuitemradio"]',
+  '[role="switch"]',
+  '[contenteditable="true"]',
+].join(', ');
+
+function isInteractiveTarget(target) {
+  return Boolean(target?.closest?.(INTERACTIVE_TARGET_SELECTOR));
+}
+
 const statusVariants = {
   pending: 'warning',
   unpaid: 'warning',
@@ -88,6 +112,7 @@ export function AdminTable({
   selectAllLabel,
   selectRowLabel,
   getSelectionLabel,
+  rowSelectionActive = false,
 }) {
   const renderCell = (column, item) =>
     column.render ? column.render(item) : item?.[column.key] ?? '—';
@@ -95,6 +120,15 @@ export function AdminTable({
     getSelectionLabel
       ? getSelectionLabel(item)
       : String(getRowKey(item));
+
+  const canToggleRow = selectable && rowSelectionActive;
+
+  const handleRowClick = (event, item) => {
+    if (!canToggleRow || event.defaultPrevented) return;
+    if (isInteractiveTarget(event.target)) return;
+
+    onToggleSelect?.(getRowKey(item));
+  };
 
   const tableVisibility =
     view === 'cards' ? 'hidden' : view === 'table' ? '' : 'hidden md:block';
@@ -151,11 +185,23 @@ export function AdminTable({
             <tbody className="divide-y divide-border">
               {items.map((item) => {
                 const href = getRowHref?.(item);
+                const isSelected = Boolean(
+                  selectedIds?.has(getRowKey(item))
+                );
 
                 return (
                   <tr
                     key={getRowKey(item)}
-                    className="group transition-colors hover:bg-surface-hover"
+                    onClick={
+                      canToggleRow
+                        ? (event) => handleRowClick(event, item)
+                        : undefined
+                    }
+                    className={`group transition-colors ${
+                      canToggleRow ? 'cursor-pointer' : ''
+                    } ${
+                      isSelected ? 'bg-primary/5' : ''
+                    } hover:bg-surface-hover`}
                   >
                     {selectable && (
                       <td className="px-3 py-3 align-top">
@@ -185,7 +231,9 @@ export function AdminTable({
                       </td>
                     ))}
                     {actions && (
-                      <td className="sticky end-0 z-10 border-s border-border bg-surface px-4 py-3 text-end align-top group-hover:bg-surface-hover">
+                      <td className={`sticky end-0 z-10 border-s border-border px-4 py-3 text-end align-top ${
+                        isSelected ? 'bg-primary/5' : 'bg-surface'
+                      } group-hover:bg-surface-hover`}>
                         {actions(item)}
                       </td>
                     )}
@@ -200,11 +248,21 @@ export function AdminTable({
       <ul className={`${cardsLayout} ${cardsVisibility}`}>
         {items.map((item) => {
           const href = getRowHref?.(item);
+          const isSelected = Boolean(selectedIds?.has(getRowKey(item)));
 
           return (
             <li
               key={getRowKey(item)}
-              className="rounded-xl border border-border bg-surface p-4"
+              onClick={
+                canToggleRow
+                  ? (event) => handleRowClick(event, item)
+                  : undefined
+              }
+              className={`rounded-xl border p-4 transition-colors ${
+                isSelected
+                  ? 'border-primary/40 bg-primary/5'
+                  : 'border-border bg-surface'
+              } ${canToggleRow ? 'cursor-pointer hover:bg-surface-hover' : ''}`}
             >
               {selectable && (
                 <div className="mb-3 flex items-center">
