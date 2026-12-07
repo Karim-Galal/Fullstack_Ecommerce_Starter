@@ -67,6 +67,12 @@ const products = createResource('/admin/products');
 
 export const adminProductService = {
   ...products,
+  bulkActions(ids, action) {
+    return request('/admin/products/bulk-actions', {
+      method: 'POST',
+      body: { ids, action },
+    });
+  },
   async uploadImages(productId, formData) {
     await csrf();
     return api(`/admin/products/${productId}/images`, {
@@ -98,7 +104,15 @@ export const adminProductService = {
 
 export const adminCategoryService = createResource('/admin/categories');
 
-export const adminCollectionService = createResource('/admin/collections');
+export const adminCollectionService = {
+  ...createResource('/admin/collections'),
+  bulkActions(ids, action) {
+    return request('/admin/collections/bulk-actions', {
+      method: 'POST',
+      body: { ids, action },
+    });
+  },
+};
 
 export const adminCouponService = createResource('/admin/coupons');
 

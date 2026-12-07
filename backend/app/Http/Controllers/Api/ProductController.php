@@ -6,12 +6,15 @@ use App\Filters\Admin\ProductFilter;
 use App\Filters\Store\ProductFilter as StoreProductFilter;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\IndexAdminProductsRequest;
+use App\Http\Requests\BulkActionRequest;
 use App\Http\Requests\IndexStoreProductsRequest;
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductImageCleanup;
+use App\Services\Admin\BulkActionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -23,18 +26,22 @@ class ProductController extends Controller
         $filters = $request->validated();
         $perPage = (int) ($filters['per_page'] ?? 20);
 
-        return $filter
+        $products = $filter
             ->apply(
                 Product::where('is_active', true)
                     ->with(['translations', 'images', 'category']),
                 $filters
             )
             ->paginate($perPage);
+
+        $this->hideNonPublicCategories($products->getCollection());
+
+        return $products;
     }
 
     public function show(string $identifier)
     {
-        return Product::with([
+        $product = Product::with([
             'translations',
             'images',
             'category.translations',
@@ -45,6 +52,10 @@ class ProductController extends Controller
             })
             ->where('is_active', true)
             ->firstOrFail();
+
+        $this->hideNonPublicCategories([$product]);
+
+        return $product;
     }
 
     public function adminIndex(IndexAdminProductsRequest $request, ProductFilter $filter)
@@ -157,6 +168,18 @@ class ProductController extends Controller
         return response()->noContent();
     }
 
+    public function bulkActions(BulkActionRequest $request, BulkActionService $bulkActions)
+    {
+        $data = $request->validated();
+
+        return response()->json($bulkActions->execute(
+            Product::class,
+            $data['ids'],
+            $data['action'],
+            $request->user()
+        ));
+    }
+
     public function restore(Product $product)
     {
         $this->authorize('restore', $product);
@@ -206,6 +229,24 @@ class ProductController extends Controller
         });
 
         return response()->noContent();
+    }
+
+    /**
+     * Keep products visible, but never expose a category that the storefront
+     * would not show because the category or one of its ancestors is inactive.
+     */
+    private function hideNonPublicCategories(iterable $products): void
+    {
+        $visibleCategoryIds = array_flip(Category::publiclyVisibleIds());
+
+        foreach ($products as $product) {
+            if (
+                $product->category_id !== null
+                && ! isset($visibleCategoryIds[(int) $product->category_id])
+            ) {
+                $product->setRelation('category', null);
+            }
+        }
     }
 
     private function getSlugSource(array $translations): string

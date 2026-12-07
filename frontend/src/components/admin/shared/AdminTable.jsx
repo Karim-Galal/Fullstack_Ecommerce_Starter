@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -37,6 +38,33 @@ export function AdminStatusBadge({ status, label }) {
   );
 }
 
+function SelectionCheckbox({
+  checked,
+  indeterminate = false,
+  onChange,
+  label,
+  className = '',
+}) {
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (inputRef.current) {
+      inputRef.current.indeterminate = indeterminate;
+    }
+  }, [indeterminate]);
+
+  return (
+    <input
+      ref={inputRef}
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      aria-label={label}
+      className={`h-4 w-4 rounded border-border text-primary focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface ${className}`}
+    />
+  );
+}
+
 /**
  * Responsive admin table. Desktop renders a real table, mobile renders compact
  * cards instead of a horizontally scrolling table.
@@ -51,9 +79,22 @@ export function AdminTable({
   actionsLabel,
   view = 'auto',
   minWidthClassName = 'min-w-[48rem]',
+  selectable = false,
+  selectedIds,
+  onToggleSelect,
+  onToggleSelectAll,
+  isAllSelected = false,
+  isIndeterminate = false,
+  selectAllLabel,
+  selectRowLabel,
+  getSelectionLabel,
 }) {
   const renderCell = (column, item) =>
     column.render ? column.render(item) : item?.[column.key] ?? '—';
+  const rowSelectionLabel = (item) =>
+    getSelectionLabel
+      ? getSelectionLabel(item)
+      : String(getRowKey(item));
 
   const tableVisibility =
     view === 'cards' ? 'hidden' : view === 'table' ? '' : 'hidden md:block';
@@ -73,6 +114,19 @@ export function AdminTable({
           <table className={`m-0 w-full text-sm ${minWidthClassName}`}>
             <thead className="border-b border-border bg-surface-elevated">
               <tr>
+                {selectable && (
+                  <th
+                    scope="col"
+                    className="w-10 bg-surface-elevated px-3 py-3 text-start"
+                  >
+                    <SelectionCheckbox
+                      checked={isAllSelected}
+                      indeterminate={isIndeterminate}
+                      onChange={() => onToggleSelectAll?.()}
+                      label={selectAllLabel}
+                    />
+                  </th>
+                )}
                 {columns.map((column) => (
                   <th
                     key={column.key}
@@ -103,6 +157,17 @@ export function AdminTable({
                     key={getRowKey(item)}
                     className="group transition-colors hover:bg-surface-hover"
                   >
+                    {selectable && (
+                      <td className="px-3 py-3 align-top">
+                        <SelectionCheckbox
+                          checked={Boolean(
+                            selectedIds?.has(getRowKey(item))
+                          )}
+                          onChange={() => onToggleSelect?.(getRowKey(item))}
+                          label={`${selectRowLabel || selectAllLabel}: ${rowSelectionLabel(item)}`}
+                        />
+                      </td>
+                    )}
                     {columns.map((column, index) => (
                       <td
                         key={column.key}
@@ -141,6 +206,16 @@ export function AdminTable({
               key={getRowKey(item)}
               className="rounded-xl border border-border bg-surface p-4"
             >
+              {selectable && (
+                <div className="mb-3 flex items-center">
+                  <SelectionCheckbox
+                    checked={Boolean(selectedIds?.has(getRowKey(item)))}
+                    onChange={() => onToggleSelect?.(getRowKey(item))}
+                    label={`${selectRowLabel || selectAllLabel}: ${rowSelectionLabel(item)}`}
+                  />
+                </div>
+              )}
+
               {renderCard ? (
                 renderCard(item)
               ) : (

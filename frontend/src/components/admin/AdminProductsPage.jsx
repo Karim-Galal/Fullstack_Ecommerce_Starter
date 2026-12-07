@@ -26,8 +26,10 @@ import {
 } from '@/components/admin/shared/AdminTable';
 import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
 import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
+import { AdminBulkActions } from '@/components/admin/shared/AdminBulkActions';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
 import { useAdminViewMode } from '@/hooks/useAdminViewMode';
+import { useBulkSelection } from '@/hooks/useBulkSelection';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { formatDate } from '@/lib/date';
 import {
@@ -62,6 +64,9 @@ export function AdminProductsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [actionProductId, setActionProductId] = useState(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkActionKey, setBulkActionKey] = useState(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const { view, setView } = useAdminViewMode();
 
@@ -80,6 +85,7 @@ export function AdminProductsPage() {
     pagination,
     status,
     error,
+    page,
     setPage,
     refresh,
     isRefreshing,
@@ -89,6 +95,11 @@ export function AdminProductsPage() {
     query,
     enabled: canView,
     perPage: PAGE_SIZE,
+  });
+
+  const selection = useBulkSelection({
+    items,
+    resetKey: `${normalizedSearch}|${statusFilter}|${stockFilter}|${sortValue}|${page}`,
   });
 
   if (!canView) {
@@ -180,6 +191,94 @@ export function AdminProductsPage() {
       setActionProductId(null);
     }
   };
+
+  const runBulkAction = async (action) => {
+    if (bulkBusy || selection.selectedCount === 0) return;
+
+    const ids = selection.selectedIds;
+
+    setBulkBusy(true);
+    setBulkActionKey(action);
+
+    try {
+      const result = await adminProductService.bulkActions(ids, action);
+      const requested = Number(result?.requested ?? ids.length);
+      const successful = Number(result?.successful ?? 0);
+      const failed = Number(result?.failed ?? 0);
+
+      if (failed > 0) {
+        toast({
+          variant: 'destructive',
+          description: t('bulkActionPartial', {
+            successful,
+            requested,
+          }),
+        });
+      } else if (action === 'delete') {
+        toast({
+          variant: 'success',
+          description: t('bulkDeleteSuccess', { count: successful }),
+        });
+      } else {
+        toast({
+          variant: 'success',
+          description: t('bulkActionSuccess', { count: successful }),
+        });
+      }
+
+      selection.clearSelection();
+      refresh();
+    } catch (bulkError) {
+      toast({
+        variant: 'destructive',
+        description: getApiErrorMessage(
+          bulkError,
+          tCommon,
+          t('bulkActionError')
+        ),
+      });
+    } finally {
+      setBulkBusy(false);
+      setBulkActionKey(null);
+      setBulkDeleteOpen(false);
+    }
+  };
+
+  const requestBulkDelete = () => {
+    if (bulkBusy || selection.selectedCount === 0) return;
+
+    setBulkDeleteOpen(true);
+  };
+
+  const bulkActions = [
+    ...(canEdit
+      ? [
+          {
+            key: 'activate',
+            label: t('bulkActivate'),
+            onClick: () => runBulkAction('activate'),
+            loading: bulkBusy && bulkActionKey === 'activate',
+          },
+          {
+            key: 'deactivate',
+            label: t('bulkDeactivate'),
+            onClick: () => runBulkAction('deactivate'),
+            loading: bulkBusy && bulkActionKey === 'deactivate',
+          },
+        ]
+      : []),
+    ...(canDelete
+      ? [
+          {
+            key: 'delete',
+            label: t('bulkDelete'),
+            variant: 'destructive',
+            onClick: requestBulkDelete,
+            loading: bulkBusy && bulkActionKey === 'delete',
+          },
+        ]
+      : []),
+  ];
 
   const columns = [
     {
@@ -468,6 +567,17 @@ export function AdminProductsPage() {
         />
       </div>
 
+      {selection.selectedCount > 0 && (
+        <div className="mt-3">
+          <AdminBulkActions
+            selectedCount={selection.selectedCount}
+            onClear={selection.clearSelection}
+            actions={bulkActions}
+            busy={bulkBusy}
+          />
+        </div>
+      )}
+
       <div className="mt-3" aria-busy={isRefreshing}>
         {showSkeleton && <AdminTableSkeleton columns={7} view={view} />}
 
@@ -521,6 +631,17 @@ export function AdminProductsPage() {
               actionsLabel={t('actions')}
               view={view}
               renderCard={renderCard}
+              selectable
+              selectedIds={selection.selectedIdSet}
+              onToggleSelect={selection.toggle}
+              onToggleSelectAll={selection.toggleAll}
+              isAllSelected={selection.isAllSelected}
+              isIndeterminate={selection.isIndeterminate}
+              selectAllLabel={t('bulkSelectAll')}
+              selectRowLabel={t('bulkSelectRow')}
+              getSelectionLabel={(product) =>
+                getProductName(product, locale) || t('productsUntitled')
+              }
               getRowHref={
                 canEdit
                   ? (product) =>
@@ -554,6 +675,20 @@ export function AdminProductsPage() {
         cancelText={tCommon('cancel')}
         variant="destructive"
         isLoading={deleting}
+      />
+
+      <ConfirmDialog
+        isOpen={bulkDeleteOpen}
+        onClose={() => setBulkDeleteOpen(false)}
+        onConfirm={() => runBulkAction('delete')}
+        title={t('bulkDeleteConfirmTitle', {
+          count: selection.selectedCount,
+        })}
+        description={t('bulkDeleteConfirmText')}
+        confirmText={tCommon('delete')}
+        cancelText={tCommon('cancel')}
+        variant="destructive"
+        isLoading={bulkBusy}
       />
     </div>
   );

@@ -24,9 +24,11 @@ import {
 } from '@/components/admin/shared/AdminTable';
 import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
 import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
+import { AdminBulkActions } from '@/components/admin/shared/AdminBulkActions';
 import { FormDraftDiscardDialog } from '@/components/admin/shared/FormDraftDiscardDialog';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
 import { useAdminViewMode } from '@/hooks/useAdminViewMode';
+import { useBulkSelection } from '@/hooks/useBulkSelection';
 import {
   isFormDraftDirty,
   readFormDraft,
@@ -77,21 +79,38 @@ export function AdminCollectionsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [actionCollectionId, setActionCollectionId] = useState(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkActionKey, setBulkActionKey] = useState(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [products, setProducts] = useState([]);
   const [productSearch, setProductSearch] = useState('');
 
   const { view, setView } = useAdminViewMode();
 
-  const { items, pagination, status, error, page, setPage, refresh, isRefreshing } =
-    useAdminList({
-      fetchPage: adminCollectionService.list,
-      query: {
-        search: debouncedSearch || undefined,
-        is_active: statusFilter || undefined,
-      },
-      enabled: canView,
-      perPage: PAGE_SIZE,
-    });
+  const {
+    items,
+    pagination,
+    status,
+    error,
+    page,
+    setPage,
+    refresh,
+    isRefreshing,
+    setItems,
+  } = useAdminList({
+    fetchPage: adminCollectionService.list,
+    query: {
+      search: debouncedSearch || undefined,
+      is_active: statusFilter || undefined,
+    },
+    enabled: canView,
+    perPage: PAGE_SIZE,
+  });
+
+  const selection = useBulkSelection({
+    items,
+    resetKey: `${debouncedSearch}|${statusFilter}|${page}`,
+  });
 
   const { discardDraft } = useFormDraft({
     resource: 'collections',
@@ -317,6 +336,94 @@ export function AdminCollectionsPage() {
     }
   };
 
+  const runBulkAction = async (action) => {
+    if (bulkBusy || selection.selectedCount === 0) return;
+
+    const ids = selection.selectedIds;
+
+    setBulkBusy(true);
+    setBulkActionKey(action);
+
+    try {
+      const result = await adminCollectionService.bulkActions(ids, action);
+      const requested = Number(result?.requested ?? ids.length);
+      const successful = Number(result?.successful ?? 0);
+      const failed = Number(result?.failed ?? 0);
+
+      if (failed > 0) {
+        toast({
+          variant: 'destructive',
+          description: t('bulkActionPartial', {
+            successful,
+            requested,
+          }),
+        });
+      } else if (action === 'delete') {
+        toast({
+          variant: 'success',
+          description: t('bulkDeleteSuccess', { count: successful }),
+        });
+      } else {
+        toast({
+          variant: 'success',
+          description: t('bulkActionSuccess', { count: successful }),
+        });
+      }
+
+      selection.clearSelection();
+      refresh();
+    } catch (bulkError) {
+      toast({
+        variant: 'destructive',
+        description: getApiErrorMessage(
+          bulkError,
+          tCommon,
+          t('bulkActionError')
+        ),
+      });
+    } finally {
+      setBulkBusy(false);
+      setBulkActionKey(null);
+      setBulkDeleteOpen(false);
+    }
+  };
+
+  const requestBulkDelete = () => {
+    if (bulkBusy || selection.selectedCount === 0) return;
+
+    setBulkDeleteOpen(true);
+  };
+
+  const bulkActions = [
+    ...(canEdit
+      ? [
+          {
+            key: 'activate',
+            label: t('bulkActivate'),
+            onClick: () => runBulkAction('activate'),
+            loading: bulkBusy && bulkActionKey === 'activate',
+          },
+          {
+            key: 'deactivate',
+            label: t('bulkDeactivate'),
+            onClick: () => runBulkAction('deactivate'),
+            loading: bulkBusy && bulkActionKey === 'deactivate',
+          },
+        ]
+      : []),
+    ...(canDelete
+      ? [
+          {
+            key: 'delete',
+            label: t('bulkDelete'),
+            variant: 'destructive',
+            onClick: requestBulkDelete,
+            loading: bulkBusy && bulkActionKey === 'delete',
+          },
+        ]
+      : []),
+  ];
+
   if (!canView) {
     return (
       <AdminPermissionDenied
@@ -426,6 +533,17 @@ export function AdminCollectionsPage() {
         />
       </div>
 
+      {selection.selectedCount > 0 && (
+        <div className="mt-3">
+          <AdminBulkActions
+            selectedCount={selection.selectedCount}
+            onClear={selection.clearSelection}
+            actions={bulkActions}
+            busy={bulkBusy}
+          />
+        </div>
+      )}
+
       <div className="mt-3">
         {status === 'loading' && <AdminTableSkeleton columns={4} view={view} />}
 
@@ -517,6 +635,17 @@ export function AdminCollectionsPage() {
               }}
               actionsLabel={t('actions')}
               view={view}
+              selectable
+              selectedIds={selection.selectedIdSet}
+              onToggleSelect={selection.toggle}
+              onToggleSelectAll={selection.toggleAll}
+              isAllSelected={selection.isAllSelected}
+              isIndeterminate={selection.isIndeterminate}
+              selectAllLabel={t('bulkSelectAll')}
+              selectRowLabel={t('bulkSelectRow')}
+              getSelectionLabel={(collection) =>
+                getCollectionName(collection, locale)
+              }
               renderCard={(collection) => (
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -707,6 +836,20 @@ export function AdminCollectionsPage() {
         cancelText={tCommon('cancel')}
         variant="destructive"
         isLoading={deleting}
+      />
+
+      <ConfirmDialog
+        isOpen={bulkDeleteOpen}
+        onClose={() => setBulkDeleteOpen(false)}
+        onConfirm={() => runBulkAction('delete')}
+        title={t('bulkDeleteConfirmTitle', {
+          count: selection.selectedCount,
+        })}
+        description={t('bulkDeleteConfirmText')}
+        confirmText={tCommon('delete')}
+        cancelText={tCommon('cancel')}
+        variant="destructive"
+        isLoading={bulkBusy}
       />
 
       <FormDraftDiscardDialog

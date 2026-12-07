@@ -85,16 +85,17 @@ function getCategoryDisplayName(category, locale) {
 /**
  * Fixed-width hierarchy slot shared by every category name. Parent rows keep
  * the slot empty so all names (and the slug below them) start at the same
- * horizontal position. The corner uses logical borders, so it mirrors in RTL.
+ * horizontal position. The centered accent bar is direction-neutral, so it
+ * works the same in LTR and RTL.
  */
 function CategoryHierarchyIndicator({ depth }) {
   return (
     <span
-      className="flex w-4 shrink-0 justify-center pt-0.5"
+      className="flex w-4 shrink-0 justify-center pt-1"
       aria-hidden="true"
     >
       {depth > 0 && (
-        <span className="block size-2.5 rounded-es-sm border-b border-s border-border" />
+        <span className="block h-3 w-1 rounded-full bg-primary" />
       )}
     </span>
   );

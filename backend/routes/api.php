@@ -241,6 +241,8 @@ Route::prefix('v1')->group(function () {
             Route::get('products', [ProductController::class, 'adminIndex'])
                 ->withTrashed();
 
+            Route::post('products/bulk-actions', [ProductController::class, 'bulkActions']);
+
             Route::get('products/{product}', [ProductController::class, 'adminShow'])
                 ->withTrashed();
 
@@ -286,6 +288,8 @@ Route::prefix('v1')->group(function () {
 
             Route::get('collections', [CollectionController::class, 'adminIndex'])
                 ->withTrashed();
+
+            Route::post('collections/bulk-actions', [CollectionController::class, 'bulkActions']);
 
             Route::get('collections/{collection}', [CollectionController::class, 'adminShow'])
                 ->withTrashed();

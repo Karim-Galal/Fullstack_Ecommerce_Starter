@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\BulkActionRequest;
 use App\Http\Requests\IndexAdminCollectionsRequest;
 use App\Http\Requests\StoreCollectionRequest;
 use App\Http\Requests\UpdateCollectionRequest;
 use App\Http\Resources\CollectionResource;
 use App\Models\Collection;
+use App\Services\Admin\BulkActionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -217,6 +219,18 @@ class CollectionController extends Controller
         $collection->delete();
 
         return response()->noContent();
+    }
+
+    public function bulkActions(BulkActionRequest $request, BulkActionService $bulkActions)
+    {
+        $data = $request->validated();
+
+        return response()->json($bulkActions->execute(
+            Collection::class,
+            $data['ids'],
+            $data['action'],
+            $request->user()
+        ));
     }
 
     public function restore(Collection $collection)

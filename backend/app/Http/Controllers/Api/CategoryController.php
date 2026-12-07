@@ -16,11 +16,16 @@ class CategoryController extends Controller
 {
     public function index()
     {
+        $visibleIds = Category::publiclyVisibleIds();
+
         $categories = Category::whereNull('parent_id')
             ->where('is_active', true)
+            ->whereIn('id', $visibleIds)
             ->with([
                 'translations',
-                'children.translations',
+                'children' => fn ($query) => $query
+                    ->whereIn('id', $visibleIds)
+                    ->with('translations'),
             ])
             ->orderBy('sort_order')
             ->get();
