@@ -231,9 +231,11 @@ export function AdminTable({
                       </td>
                     ))}
                     {actions && (
-                      <td className={`sticky end-0 z-10 border-s border-border px-4 py-3 text-end align-top ${
-                        isSelected ? 'bg-primary/5' : 'bg-surface'
-                      } group-hover:bg-surface-hover`}>
+                      <td
+                        className={`sticky end-0 z-10 border-s border-border px-4 py-3 text-end align-top ${
+                          isSelected ? 'bg-surface-sunken' : 'bg-surface'
+                        }`}
+                      >
                         {actions(item)}
                       </td>
                     )}

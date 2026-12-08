@@ -23,18 +23,39 @@ import {
   AdminTableSkeleton,
 } from '@/components/admin/shared/AdminTable';
 import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
+import { AdminBulkActions } from '@/components/admin/shared/AdminBulkActions';
 import { FormDraftDiscardDialog } from '@/components/admin/shared/FormDraftDiscardDialog';
 import { useAdminList } from '@/hooks/useAdminList';
 import { useAdminViewMode } from '@/hooks/useAdminViewMode';
+import { useBulkSelection } from '@/hooks/useBulkSelection';
 import {
   isFormDraftDirty,
   readFormDraft,
   useFormDraft,
 } from '@/hooks/useFormDraft';
 import { getApiErrorMessage } from '@/lib/api-error';
+import {
+  normalizeBulkActionResult,
+  partitionSelectionByStatus,
+} from '@/lib/bulk-actions';
 import { getCategoryName, getTranslation } from '@/lib/product';
 import { adminCategoryService } from '@/services/admin';
 import { useAuthStore } from '@/stores/authStore';
+
+const BULK_RESULT_MESSAGES = {
+  activate: {
+    success: 'categoriesBulkActivateSuccess',
+    partial: 'categoriesBulkActivatePartial',
+  },
+  deactivate: {
+    success: 'categoriesBulkDeactivateSuccess',
+    partial: 'categoriesBulkDeactivatePartial',
+  },
+  delete: {
+    success: 'categoriesBulkDeleteSuccess',
+    partial: 'categoriesBulkDeletePartial',
+  },
+};
 
 const emptyForm = {
   name_en: '',
@@ -127,6 +148,9 @@ export function AdminCategoriesPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [actionCategoryId, setActionCategoryId] = useState(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkActionKey, setBulkActionKey] = useState(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const { view, setView } = useAdminViewMode();
 
@@ -179,6 +203,19 @@ export function AdminCategoriesPage() {
       );
     });
   }, [flatCategories, search, statusFilter, typeFilter, parentFilter]);
+
+  const selection = useBulkSelection({
+    items: filtered,
+    resetKey: `${search.trim()}|${statusFilter}|${typeFilter}|${parentFilter}`,
+  });
+
+  const selectedRecords = filtered.filter((category) =>
+    selection.selectedIdSet.has(category.id)
+  );
+  const selectionStatus = partitionSelectionByStatus(
+    selectedRecords,
+    (category) => category.is_active
+  );
 
   const clearFilters = () => {
     setSearch('');
@@ -410,6 +447,104 @@ export function AdminCategoriesPage() {
     }
   };
 
+  const runBulkAction = async (action) => {
+    if (bulkBusy) return;
+
+    const ids =
+      action === 'activate'
+        ? selectionStatus.inactive.map((category) => category.id)
+        : action === 'deactivate'
+          ? selectionStatus.active.map((category) => category.id)
+          : selection.selectedIds;
+
+    if (ids.length === 0) return;
+
+    setBulkBusy(true);
+    setBulkActionKey(action);
+
+    try {
+      const result = await adminCategoryService.bulkActions(ids, action);
+      const outcome = normalizeBulkActionResult(result, ids.length);
+      const messages = BULK_RESULT_MESSAGES[action];
+
+      toast({
+        variant: outcome.status === 'success' ? 'success' : 'destructive',
+        description:
+          outcome.status === 'success'
+            ? t(messages.success, { count: outcome.successful })
+            : t(messages.partial, {
+                successful: outcome.successful,
+                failed: outcome.failed,
+              }),
+      });
+
+      if (outcome.successful > 0) {
+        selection.clearSelection();
+      }
+
+      refresh();
+    } catch (bulkError) {
+      toast({
+        variant: 'destructive',
+        description: getApiErrorMessage(
+          bulkError,
+          tCommon,
+          t('bulkActionError')
+        ),
+      });
+    } finally {
+      setBulkBusy(false);
+      setBulkActionKey(null);
+      setBulkDeleteOpen(false);
+    }
+  };
+
+  const requestBulkDelete = () => {
+    if (bulkBusy || selection.selectedCount === 0) return;
+
+    setBulkDeleteOpen(true);
+  };
+
+  const bulkActions = [
+    ...(canEdit && selectionStatus.canActivate
+      ? [
+          {
+            key: 'activate',
+            label: t('bulkActivate'),
+            compactLabel: t('categoryActivate'),
+            icon: 'success',
+            onClick: () => runBulkAction('activate'),
+            loading: bulkBusy && bulkActionKey === 'activate',
+          },
+        ]
+      : []),
+    ...(canEdit && selectionStatus.canDeactivate
+      ? [
+          {
+            key: 'deactivate',
+            label: t('bulkDeactivate'),
+            compactLabel: t('categoryDeactivate'),
+            icon: 'viewOff',
+            onClick: () => runBulkAction('deactivate'),
+            loading: bulkBusy && bulkActionKey === 'deactivate',
+          },
+        ]
+      : []),
+    ...(canDelete
+      ? [
+          {
+            key: 'delete',
+            label: t('bulkDelete'),
+            compactLabel: tCommon('delete'),
+            icon: 'delete',
+            variant: 'destructive',
+            onClick: requestBulkDelete,
+            loading: bulkBusy && bulkActionKey === 'delete',
+          },
+        ]
+      : []),
+  ];
+
   if (!canView) {
     return (
       <AdminPermissionDenied
@@ -468,7 +603,7 @@ export function AdminCategoriesPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-6xl pb-24">
       <AdminPageHeader
         title={t('categories')}
         description={t('categoriesIntro')}
@@ -535,6 +670,13 @@ export function AdminCategoriesPage() {
           showViewToggle
         />
       </div>
+
+      <AdminBulkActions
+        selectedCount={selection.selectedCount}
+        onClear={selection.clearSelection}
+        actions={bulkActions}
+        busy={bulkBusy}
+      />
 
       <div className="mt-3">
         {status === 'loading' && <AdminTableSkeleton columns={5} view={view} />}
@@ -626,6 +768,18 @@ export function AdminCategoriesPage() {
             }}
             actionsLabel={t('actions')}
             view={view}
+            selectable
+            selectedIds={selection.selectedIdSet}
+            onToggleSelect={selection.toggle}
+            onToggleSelectAll={selection.toggleAll}
+            isAllSelected={selection.isAllSelected}
+            isIndeterminate={selection.isIndeterminate}
+            selectAllLabel={t('bulkSelectAll')}
+            selectRowLabel={t('bulkSelectRow')}
+            rowSelectionActive={selection.selectedCount > 0}
+            getSelectionLabel={(category) =>
+              getCategoryDisplayName(category, locale)
+            }
             renderCard={(category) => (
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-start gap-2">
@@ -731,6 +885,20 @@ export function AdminCategoriesPage() {
         cancelText={tCommon('cancel')}
         variant="destructive"
         isLoading={deleting}
+      />
+
+      <ConfirmDialog
+        isOpen={bulkDeleteOpen}
+        onClose={() => setBulkDeleteOpen(false)}
+        onConfirm={() => runBulkAction('delete')}
+        title={t('bulkDeleteConfirmTitle', {
+          count: selection.selectedCount,
+        })}
+        description={t('bulkDeleteConfirmText')}
+        confirmText={tCommon('delete')}
+        cancelText={tCommon('cancel')}
+        variant="destructive"
+        isLoading={bulkBusy}
       />
 
       <FormDraftDiscardDialog

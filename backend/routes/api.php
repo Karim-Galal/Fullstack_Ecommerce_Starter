@@ -268,6 +268,8 @@ Route::prefix('v1')->group(function () {
             Route::get('categories', [CategoryController::class, 'adminIndex'])
                 ->withTrashed();
 
+            Route::post('categories/bulk-actions', [CategoryController::class, 'bulkActions']);
+
             Route::get('categories/{category}', [CategoryController::class, 'adminShow'])
                 ->withTrashed();
 

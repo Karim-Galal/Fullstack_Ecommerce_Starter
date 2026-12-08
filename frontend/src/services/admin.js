@@ -102,7 +102,15 @@ export const adminProductService = {
   },
 };
 
-export const adminCategoryService = createResource('/admin/categories');
+export const adminCategoryService = {
+  ...createResource('/admin/categories'),
+  bulkActions(ids, action) {
+    return request('/admin/categories/bulk-actions', {
+      method: 'POST',
+      body: { ids, action },
+    });
+  },
+};
 
 export const adminCollectionService = {
   ...createResource('/admin/collections'),

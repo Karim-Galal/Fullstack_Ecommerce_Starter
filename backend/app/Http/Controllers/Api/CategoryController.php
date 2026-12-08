@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\BulkActionRequest;
 use App\Http\Requests\StoreCategoryRequest;
 use App\Http\Requests\UpdateCategoryRequest;
 use App\Http\Resources\CategoryResource;
 use App\Models\Category;
+use App\Services\Admin\BulkActionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -154,6 +156,18 @@ class CategoryController extends Controller
         $category->delete();
 
         return response()->noContent();
+    }
+
+    public function bulkActions(BulkActionRequest $request, BulkActionService $bulkActions)
+    {
+        $data = $request->validated();
+
+        return response()->json($bulkActions->execute(
+            Category::class,
+            $data['ids'],
+            $data['action'],
+            $request->user()
+        ));
     }
 
     public function restore(Category $category)
