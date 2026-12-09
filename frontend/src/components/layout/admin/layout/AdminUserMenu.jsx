@@ -107,7 +107,7 @@ export function AdminUserMenu() {
           </div>
 
           <Link
-            href={withLocale(locale, '/account')}
+            href={withLocale(locale, '/admin/account')}
             onClick={() => setUserMenuOpen(false)}
             className="flex w-full items-center gap-3 px-4 py-2 text-start text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
           >

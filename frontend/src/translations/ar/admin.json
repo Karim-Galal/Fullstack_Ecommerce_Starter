@@ -619,5 +619,8 @@
   "permissionUpdate": "تعديل",
   "permissionDelete": "حذف",
   "permissionRefund": "استرداد",
-  "userPasswordMinLength": "يجب أن تتكون كلمة المرور من 8 أحرف على الأقل."
+  "userPasswordMinLength": "يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.",
+  "adminAccountEyebrow": "الإعدادات الشخصية",
+  "adminAccountTitle": "حسابي",
+  "adminAccountDescription": "أدر ملفك الشخصي وأمان تسجيل الدخول. تُدار صلاحيات المتجر بشكل منفصل."
 }

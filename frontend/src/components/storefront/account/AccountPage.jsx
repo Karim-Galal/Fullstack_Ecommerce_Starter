@@ -8,6 +8,7 @@ import { SectionHeading } from '@/components/ui/SectionHeading';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
 import { PageSkeleton } from '@/components/ui/skeletons/PageSkeleton';
 import { Icon } from '@/components/icons';
+import { AccountSettings } from '@/components/account/AccountSettings';
 import { useAuthStore } from '@/stores/authStore';
 import { useIsMounted } from '@/lib/use-mounted';
 
@@ -143,6 +144,20 @@ export function AccountPage() {
           ))}
         </div>
       </div>
+
+      <section
+        aria-labelledby="account-settings-heading"
+        className="mt-12 border-t border-border pt-10"
+      >
+        <h2
+          id="account-settings-heading"
+          className="text-xl font-medium tracking-[-0.01em] text-text-primary sm:text-2xl"
+        >
+          {t('settings.title')}
+        </h2>
+
+        <AccountSettings cardHeadingLevel="h3" className="mt-6" />
+      </section>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AddressController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CartController;
@@ -53,7 +54,9 @@ Route::prefix('v1')->group(function () {
         Route::get(
             'email/verify/{id}/{hash}',
             [AuthController::class, 'verifyEmail']
-        )->name('verification.verify');
+        )
+            ->middleware(['signed', 'throttle:6,1'])
+            ->name('verification.verify');
 
         Route::post(
             'email/verification-notification',
@@ -61,6 +64,11 @@ Route::prefix('v1')->group(function () {
         )
             ->middleware('auth:sanctum')
             ->name('verification.send');
+
+        Route::get(
+            'email/change/verify/{id}/{hash}',
+            [AccountController::class, 'verifyPendingEmail']
+        )->name('account.pending-email.verify');
     });
 
     /*
@@ -143,7 +151,27 @@ Route::prefix('v1')->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::post('auth/tokens', [AuthController::class, 'createToken']);
         Route::get('auth/tokens', [AuthController::class, 'tokens']);
-        Route::delete('auth/tokens/{token}', [AuthController::class, 'revokeToken']);
+        Route::delete('auth/tokens/{token}', [AuthController::class, 'revokeToken'])
+            ->whereNumber('token');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Personal Account Routes
+        |--------------------------------------------------------------------------
+        */
+
+        Route::prefix('account')->group(function () {
+            Route::patch('profile', [AccountController::class, 'updateProfile']);
+            Route::post('email', [AccountController::class, 'requestEmailChange'])
+                ->middleware('throttle:10,1');
+            Route::post('email/resend', [AccountController::class, 'resendEmailChange'])
+                ->middleware('throttle:10,1');
+            Route::delete('email/pending', [AccountController::class, 'cancelEmailChange']);
+            Route::put('password', [AccountController::class, 'changePassword'])
+                ->middleware('throttle:10,1');
+            Route::delete('tokens/others', [AccountController::class, 'revokeOtherTokens']);
+            Route::delete('/', [AccountController::class, 'destroy']);
+        });
 
         /*
         |--------------------------------------------------------------------------

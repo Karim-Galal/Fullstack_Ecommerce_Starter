@@ -619,5 +619,8 @@
   "permissionUpdate": "Update",
   "permissionDelete": "Delete",
   "permissionRefund": "Refund",
-  "userPasswordMinLength": "The password must be at least 8 characters."
+  "userPasswordMinLength": "The password must be at least 8 characters.",
+  "adminAccountEyebrow": "Personal settings",
+  "adminAccountTitle": "My account",
+  "adminAccountDescription": "Manage your own profile and sign-in security. Store permissions are managed separately."
 }

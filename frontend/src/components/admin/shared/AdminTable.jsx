@@ -175,7 +175,7 @@ export function AdminTable({
                 {actions && (
                   <th
                     scope="col"
-                    className="sticky end-0 z-10 whitespace-nowrap border-s border-border bg-surface-elevated px-4 py-3 text-end"
+                    className="sticky inset-e-0 z-10 whitespace-nowrap border-s border-border bg-surface-elevated px-4 py-3 text-end"
                   >
                     <span className="sr-only">{actionsLabel}</span>
                   </th>
@@ -232,7 +232,7 @@ export function AdminTable({
                     ))}
                     {actions && (
                       <td
-                        className={`sticky end-0 z-10 border-s border-border px-4 py-3 text-end align-top ${
+                        className={`sticky inset-e-0 z-10 border-s border-border px-4 py-3 text-end align-top ${
                           isSelected ? 'bg-surface-sunken' : 'bg-surface'
                         }`}
                       >

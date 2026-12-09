@@ -402,15 +402,6 @@ export function AdminUsersPage() {
 
   const renderActions = (user) => (
     <div className="flex flex-wrap items-center justify-end gap-1">
-      {editableUser(user) && (
-        <IconButton
-          name="edit"
-          label={`${tCommon('edit')}: ${user.name}`}
-          title={tCommon('edit')}
-          size="sm"
-          onClick={() => openEdit(user)}
-        />
-      )}
       {canManage && user.role === 'staff' && user.status !== 'pending_approval' && (
         <Button
           variant="ghost"
@@ -420,6 +411,15 @@ export function AdminUsersPage() {
         >
           {user.status === 'active' ? t('userDeactivate') : t('userActivate')}
         </Button>
+      )}
+      {editableUser(user) && (
+        <IconButton
+          name="edit"
+          label={`${tCommon('edit')}: ${user.name}`}
+          title={tCommon('edit')}
+          size="sm"
+          onClick={() => openEdit(user)}
+        />
       )}
       {editableUser(user) && (
         <IconButton

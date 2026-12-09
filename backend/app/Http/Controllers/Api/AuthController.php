@@ -58,7 +58,9 @@ class AuthController extends Controller
 
         Auth::login($user);
 
-        $request->session()->regenerate();
+        if ($request->hasSession()) {
+            $request->session()->regenerate();
+        }
 
         $this->mergeGuestCartSafely(
             $cartMergeService,
@@ -84,7 +86,7 @@ class AuthController extends Controller
 
         $user = $request->user();
 
-        if (Auth::guard('web')->check()) {
+        if (Auth::guard('web')->check() && $request->hasSession()) {
             $request->session()->regenerate();
         }
 
@@ -176,7 +178,7 @@ class AuthController extends Controller
     {
         $user = User::findOrFail($request->id);
 
-        if (! hash_equals((string) $request->hash, hash('sha256', $user->getEmailForVerification()))) {
+        if (! hash_equals((string) $request->hash, sha1($user->getEmailForVerification()))) {
             throw ValidationException::withMessages([
                 'email' => [__('api.verification_link_invalid')],
             ]);
@@ -229,7 +231,22 @@ class AuthController extends Controller
 
     public function tokens(Request $request)
     {
-        return response()->json($request->user()->tokens);
+        $currentToken = $request->user()->currentAccessToken();
+
+        $tokens = $request->user()->tokens->map(function (PersonalAccessToken $token) use ($currentToken) {
+            return [
+                'id' => $token->id,
+                'name' => $token->name,
+                'abilities' => $token->abilities,
+                'last_used_at' => $token->last_used_at,
+                'expires_at' => $token->expires_at,
+                'created_at' => $token->created_at,
+                'is_current' => $currentToken instanceof PersonalAccessToken
+                    && $currentToken->id === $token->id,
+            ];
+        })->values();
+
+        return response()->json($tokens);
     }
 
     private function mergeGuestCartSafely(CartMergeService $cartMergeService, User $user, Request $request): void
