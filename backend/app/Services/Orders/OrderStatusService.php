@@ -22,6 +22,33 @@ class OrderStatusService
         'cancelled' => [],
     ];
 
+    /**
+     * Statuses an admin may move this order to right now. Confirmation is only
+     * exposed for recovery when a paid payment already exists; cancellation is
+     * hidden once a payment has been paid.
+     */
+    public function availableTransitions(Order $order): array
+    {
+        $transitions = self::TRANSITIONS[$order->status] ?? [];
+
+        if ($transitions === []) {
+            return [];
+        }
+
+        $hasPaidPayment = $order->relationLoaded('payments')
+            ? $order->payments->contains('status', 'paid')
+            : $order->payments()->where('status', 'paid')->exists();
+
+        return array_values(array_filter(
+            $transitions,
+            fn (string $status): bool => match ($status) {
+                'confirmed' => $hasPaidPayment,
+                'cancelled' => ! $hasPaidPayment,
+                default => true,
+            }
+        ));
+    }
+
     public function update(Order $order, string $status): Order
     {
         return DB::transaction(function () use ($order, $status) {
@@ -38,6 +65,18 @@ class OrderStatusService
             if (! in_array($status, self::TRANSITIONS[$order->status] ?? [], true)) {
                 throw ValidationException::withMessages([
                     'status' => [__('api.order_invalid_status_transition')],
+                ]);
+            }
+
+            if (
+                $status === 'confirmed'
+                && $order->payments()
+                    ->where('status', 'paid')
+                    ->lockForUpdate()
+                    ->first() === null
+            ) {
+                throw ValidationException::withMessages([
+                    'status' => [__('api.order_confirm_requires_paid_payment')],
                 ]);
             }
 

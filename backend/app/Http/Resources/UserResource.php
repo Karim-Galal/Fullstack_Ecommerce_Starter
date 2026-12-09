@@ -25,6 +25,22 @@ class UserResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'deleted_at' => $this->deleted_at,
+            'orders' => $this->whenLoaded(
+                'orders',
+                fn () => OrderResource::collection($this->orders)
+            ),
+            'addresses' => $this->whenLoaded(
+                'addresses',
+                fn () => AddressResource::collection($this->addresses)
+            ),
+            'reviews' => $this->whenLoaded(
+                'reviews',
+                fn () => ReviewResource::collection($this->reviews)
+            ),
+            'wishlist' => $this->whenLoaded(
+                'wishlist',
+                fn () => ProductResource::collection($this->wishlist)
+            ),
         ];
     }
 }

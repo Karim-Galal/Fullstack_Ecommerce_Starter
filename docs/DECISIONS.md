@@ -486,3 +486,41 @@ Use a transactional outbox. A paid transition writes one `invoice_issuances` row
 - Operational monitoring can use `invoice_issuances` and `failed_jobs` to identify unresolved work.
 - Queue dispatch is not the source of durability; the outbox row is.
 - `schedule:run` must be running for automatic recovery of missed dispatches.
+
+---
+
+## ADR-014: Open Order Fulfilment Decisions (2026-12-09)
+
+### Status
+OPEN / UNDECIDED
+
+These topics are intentionally not implemented in the current admin order workflow. They are recorded here so that future work does not assume a policy that has not been agreed.
+
+### 1. Cash on delivery (COD)
+- **Status:** OPEN.
+- **Current behaviour:** Orders are paid through the existing payment gateways. There is no COD payment method, COD payment record, COD collection state, or COD-specific order status.
+- **Not implemented:** COD eligibility, payment collection confirmation, COD failure handling, and COD reporting.
+
+### 2. Shipping and tracking
+- **Status:** OPEN.
+- **Current behaviour:** Orders reference an existing shipping method and store the shipping address. Marking an order as shipped is a status change only.
+- **Not implemented:** Carrier integration, tracking numbers, tracking URLs, shipment records, partial shipments, and shipping notifications.
+
+### 3. Delivery confirmation
+- **Status:** OPEN.
+- **Current behaviour:** An admin can move a shipped order to delivered from the order detail page and the orders table.
+- **Not implemented:** Customer delivery confirmation, proof of delivery, delivery date capture, failed-delivery reasons, or automatic delivery completion.
+
+### 4. Customer cancellation
+- **Status:** OPEN.
+- **Current behaviour:** Customers can view their own orders but cannot cancel them through the API or storefront. Admin cancellation is limited to unpaid orders and restores reserved stock.
+- **Not implemented:** Customer-initiated cancellation, cancellation windows, cancellation reasons, or customer refund requests.
+
+### 5. Processing status
+- **Status:** OPEN.
+- **Current behaviour:** The order status set is `pending`, `confirmed`, `shipped`, `delivered`, and `cancelled`. The admin UI may display a `processing` badge style because the shared badge map includes it, but no backend order transition, filter, or workflow uses `processing`.
+- **Not implemented:** A processing state, its transition rules, its relationship to payment or fulfilment, and any UI workflow that sets it.
+
+### Consequences
+- Admin status actions are derived from the backend transition map, so none of these open decisions can be triggered accidentally from the current UI.
+- Adding any of these behaviours requires a backend decision first, followed by transitions, permissions, tests, localization, and UI updates.

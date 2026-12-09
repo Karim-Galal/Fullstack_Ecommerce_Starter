@@ -1,12 +1,15 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Input, Select } from '@/components/ui/Input';
 import { SearchInput } from '@/components/ui/forms/SearchInput';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
+import { ConfirmDialog } from '@/components/ui/overlays/ConfirmDialog';
+import { useToast } from '@/components/ui/feedback/ToastProvider';
 import {
   AdminPageHeader,
   AdminPermissionDenied,
@@ -17,7 +20,7 @@ import {
   AdminTable,
   AdminTableSkeleton,
 } from '@/components/admin/shared/AdminTable';
-import { AdminIconLink } from '@/components/admin/shared/AdminIconLink';
+import { AdminLinkButton } from '@/components/admin/shared/AdminLinkButton';
 import { AdminPaginationBar } from '@/components/admin/shared/AdminPagination';
 import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolbar';
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
@@ -31,22 +34,43 @@ import { useAuthStore } from '@/stores/authStore';
 const PAGE_SIZE = 20;
 const STATUSES = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'];
 
+const STATUS_ACTIONS = {
+  confirmed: 'orderActionConfirm',
+  shipped: 'orderActionShip',
+  delivered: 'orderActionDeliver',
+  cancelled: 'orderActionCancel',
+};
+
 export function AdminOrdersPage() {
   const locale = useLocale();
   const t = useTranslations('admin');
   const tCommon = useTranslations('common');
+  const { toast } = useToast();
   const hasPermission = useAuthStore((state) => state.hasPermission);
   const canView = hasPermission('orders.view');
+  const canUpdate = hasPermission('orders.update');
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
   const [statusFilter, setStatusFilter] = useState('');
   const [createdFrom, setCreatedFrom] = useState('');
   const [createdTo, setCreatedTo] = useState('');
+  const [pendingAction, setPendingAction] = useState(null);
+  const [updatingOrderId, setUpdatingOrderId] = useState(null);
 
   const { view, setView } = useAdminViewMode();
 
-  const { items, pagination, status, error, page, setPage, refresh, isRefreshing } =
+  const {
+    items,
+    pagination,
+    status,
+    error,
+    page,
+    setPage,
+    setItems,
+    refresh,
+    isRefreshing,
+  } =
     useAdminList({
       fetchPage: adminOrderService.list,
       query: {
@@ -82,6 +106,56 @@ export function AdminOrdersPage() {
     setPage(1);
   };
 
+  const applyStatus = async () => {
+    if (!pendingAction || updatingOrderId !== null) return;
+
+    const { order, nextStatus } = pendingAction;
+
+    setUpdatingOrderId(order.id);
+
+    try {
+      const response = await adminOrderService.updateStatus(
+        order.id,
+        nextStatus
+      );
+      const updatedOrder = response?.data || response;
+
+      setItems((current) =>
+        current.map((item) => (item.id === order.id ? updatedOrder : item))
+      );
+      setPendingAction(null);
+      toast({ variant: 'success', description: t('orderStatusUpdated') });
+    } catch (requestError) {
+      toast({
+        variant: 'destructive',
+        description: getApiErrorMessage(requestError, tCommon),
+      });
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
+  const renderStatusActions = (order) => {
+    if (!canUpdate) return null;
+
+    const transitions = [...(order.available_transitions || [])].sort(
+      (first, second) =>
+        Number(first === 'cancelled') - Number(second === 'cancelled')
+    );
+
+    return transitions.map((nextStatus) => (
+      <Button
+        key={nextStatus}
+        variant={nextStatus === 'cancelled' ? 'destructive' : 'outline'}
+        size="sm"
+        onClick={() => setPendingAction({ order, nextStatus })}
+        disabled={updatingOrderId !== null}
+      >
+        {t(STATUS_ACTIONS[nextStatus])}
+      </Button>
+    ));
+  };
+
   const columns = [
     {
       key: 'number',
@@ -95,9 +169,16 @@ export function AdminOrdersPage() {
       label: t('orderCustomer'),
       render: (order) => (
         <div>
-          <span className="block text-text-primary">
-            {order.user?.name || t('orderGuest')}
-          </span>
+          {order.user ? (
+            <Link
+              href={`/${locale}/admin/users/${order.user.id}`}
+              className="block font-medium text-text-primary hover:text-primary hover:underline"
+            >
+              {order.user.name}
+            </Link>
+          ) : (
+            <span className="block text-text-primary">{t('orderGuest')}</span>
+          )}
           {order.user?.email && (
             <span className="block text-xs text-text-tertiary">
               {order.user.email}
@@ -257,12 +338,16 @@ export function AdminOrdersPage() {
               items={items}
               getRowHref={(order) => `/${locale}/admin/orders/${order.id}`}
               actions={(order) => (
-                <AdminIconLink
-                  href={`/${locale}/admin/orders/${order.id}`}
-                  name="view"
-                  label={`${tCommon('view')}: ${order.number}`}
-                  title={tCommon('view')}
-                />
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                  {renderStatusActions(order)}
+                  <AdminLinkButton
+                    href={`/${locale}/admin/orders/${order.id}`}
+                    variant="ghost"
+                    size="sm"
+                  >
+                    {tCommon('view')}
+                  </AdminLinkButton>
+                </div>
               )}
               actionsLabel={t('actions')}
               view={view}
@@ -273,9 +358,18 @@ export function AdminOrdersPage() {
                       <p className="truncate font-medium text-text-primary">
                         {order.number}
                       </p>
-                      <p className="mt-0.5 truncate text-xs text-text-tertiary">
-                        {order.user?.name || t('orderGuest')}
-                      </p>
+                      {order.user ? (
+                        <Link
+                          href={`/${locale}/admin/users/${order.user.id}`}
+                          className="mt-0.5 block truncate text-xs text-text-tertiary hover:text-primary hover:underline"
+                        >
+                          {order.user.name}
+                        </Link>
+                      ) : (
+                        <p className="mt-0.5 truncate text-xs text-text-tertiary">
+                          {t('orderGuest')}
+                        </p>
+                      )}
                     </div>
                     <AdminStatusBadge
                       status={order.status}
@@ -308,6 +402,32 @@ export function AdminOrdersPage() {
           </>
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingAction)}
+        onClose={() => {
+          if (updatingOrderId === null) setPendingAction(null);
+        }}
+        onConfirm={applyStatus}
+        title={
+          pendingAction?.nextStatus === 'cancelled'
+            ? t('orderConfirmCancelTitle')
+            : t('confirmTitle')
+        }
+        description={
+          pendingAction?.nextStatus === 'cancelled'
+            ? t('orderConfirmCancelText')
+            : pendingAction?.nextStatus === 'confirmed'
+              ? t('orderConfirmText')
+              : undefined
+        }
+        confirmText={
+          pendingAction ? t(STATUS_ACTIONS[pendingAction.nextStatus]) : tCommon('confirm')
+        }
+        cancelText={tCommon('cancel')}
+        variant={pendingAction?.nextStatus === 'cancelled' ? 'destructive' : 'primary'}
+        isLoading={updatingOrderId !== null}
+      />
     </div>
   );
 }

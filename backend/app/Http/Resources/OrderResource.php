@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Services\Orders\OrderStatusService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -13,6 +14,10 @@ class OrderResource extends JsonResource
             'id' => $this->id,
             'number' => $this->number,
             'status' => $this->status,
+            'available_transitions' => $this->when(
+                $request->user()?->canAdmin('orders.update') ?? false,
+                fn () => app(OrderStatusService::class)->availableTransitions($this->resource)
+            ),
             'currency' => $this->currency,
             'subtotal' => $this->subtotal,
             'discount_total' => $this->discount_total,

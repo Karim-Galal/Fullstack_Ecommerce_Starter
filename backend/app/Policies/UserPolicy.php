@@ -11,6 +11,11 @@ class UserPolicy
         return $user->canAdmin('users.view');
     }
 
+    public function view(User $user, User $target): bool
+    {
+        return $user->canAdmin('users.view');
+    }
+
     public function create(User $user): bool
     {
         return $user->isMasterAdmin();

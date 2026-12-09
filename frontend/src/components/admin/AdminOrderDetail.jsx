@@ -20,14 +20,6 @@ import { formatProductPrice } from '@/lib/product';
 import { adminOrderService } from '@/services/admin';
 import { useAuthStore } from '@/stores/authStore';
 
-const TRANSITIONS = {
-  pending: ['confirmed', 'cancelled'],
-  confirmed: ['shipped'],
-  shipped: ['delivered'],
-  delivered: [],
-  cancelled: [],
-};
-
 const ACTION_LABELS = {
   confirmed: 'orderConfirm',
   shipped: 'orderShip',
@@ -117,7 +109,7 @@ export function AdminOrderDetail({ orderId }) {
   }
 
   const address = order.shipping_address || {};
-  const nextStatuses = TRANSITIONS[order.status] || [];
+  const nextStatuses = order.available_transitions || [];
   const payments = order.payments || [];
 
   return (
@@ -158,7 +150,7 @@ export function AdminOrderDetail({ orderId }) {
         </div>
       )}
 
-      {nextStatuses.length === 0 && (
+      {canUpdate && nextStatuses.length === 0 && (
         <p className="mt-3 text-sm text-text-tertiary">
           {t('orderStatusNoTransitions')}
         </p>
@@ -189,7 +181,18 @@ export function AdminOrderDetail({ orderId }) {
                 {(order.items || []).map((item) => (
                   <tr key={item.id}>
                     <td className="py-2.5">
-                      <span className="block text-text-primary">{item.name}</span>
+                      {item.product_id ? (
+                        <Link
+                          href={`/${locale}/admin/products/${item.product_id}`}
+                          className="block font-medium text-text-primary hover:text-primary hover:underline"
+                        >
+                          {item.name}
+                        </Link>
+                      ) : (
+                        <span className="block font-medium text-text-primary">
+                          {item.name}
+                        </span>
+                      )}
                       <span className="block text-xs text-text-tertiary">
                         {item.sku}
                       </span>
@@ -250,9 +253,16 @@ export function AdminOrderDetail({ orderId }) {
             <h2 className="font-semibold text-text-primary">
               {t('orderCustomer')}
             </h2>
-            <p className="mt-2 text-sm text-text-primary">
-              {order.user?.name || t('orderGuest')}
-            </p>
+            {order.user ? (
+              <Link
+                href={`/${locale}/admin/users/${order.user.id}`}
+                className="mt-2 block text-sm font-medium text-text-primary hover:text-primary hover:underline"
+              >
+                {order.user.name}
+              </Link>
+            ) : (
+              <p className="mt-2 text-sm text-text-primary">{t('orderGuest')}</p>
+            )}
             {order.user?.email && (
               <p className="text-sm text-text-secondary">{order.user.email}</p>
             )}
@@ -344,10 +354,14 @@ export function AdminOrderDetail({ orderId }) {
         title={
           pendingStatus === 'cancelled'
             ? t('orderConfirmCancelTitle')
-            : tCommon('confirmTitle')
+            : t('confirmTitle')
         }
         description={
-          pendingStatus === 'cancelled' ? t('orderConfirmCancelText') : undefined
+          pendingStatus === 'cancelled'
+            ? t('orderConfirmCancelText')
+            : pendingStatus === 'confirmed'
+              ? t('orderConfirmText')
+              : undefined
         }
         confirmText={
           pendingStatus ? t(ACTION_LABELS[pendingStatus]) : tCommon('confirm')

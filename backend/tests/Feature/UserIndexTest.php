@@ -2,6 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Address;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\Product;
+use App\Models\Review;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -35,6 +40,81 @@ class UserIndexTest extends TestCase
     private function ids(TestResponse $response): array
     {
         return collect($response->json('data'))->pluck('id')->all();
+    }
+
+    public function test_user_detail_returns_sections_allowed_by_viewer_permissions(): void
+    {
+        $viewer = $this->staff([
+            'users.view',
+            'orders.view',
+            'addresses.view',
+            'reviews.view',
+            'wishlists.view',
+        ]);
+        $customer = User::factory()->create([
+            'role' => 'customer',
+            'status' => 'active',
+        ]);
+
+        $order = Order::factory()->create(['user_id' => $customer->id]);
+        Payment::factory()->create([
+            'order_id' => $order->id,
+            'amount' => $order->total,
+            'status' => 'paid',
+        ]);
+        $address = Address::factory()->create(['user_id' => $customer->id]);
+        $product = Product::factory()->create();
+        $review = Review::factory()->create([
+            'user_id' => $customer->id,
+            'product_id' => $product->id,
+        ]);
+        $customer->wishlist()->attach($product->id);
+
+        $this->actingAs($viewer, 'sanctum')
+            ->getJson("/api/v1/admin/users/{$customer->id}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $customer->id)
+            ->assertJsonPath('data.orders.0.id', $order->id)
+            ->assertJsonPath('data.addresses.0.id', $address->id)
+            ->assertJsonPath('data.reviews.0.id', $review->id)
+            ->assertJsonPath('data.wishlist.0.id', $product->id);
+    }
+
+    public function test_user_detail_omits_sections_without_related_permissions(): void
+    {
+        $viewer = $this->staff(['users.view']);
+        $customer = User::factory()->create([
+            'role' => 'customer',
+            'status' => 'active',
+        ]);
+
+        Order::factory()->create(['user_id' => $customer->id]);
+        Address::factory()->create(['user_id' => $customer->id]);
+        Review::factory()->create(['user_id' => $customer->id]);
+        $customer->wishlist()->attach(Product::factory()->create()->id);
+
+        $payload = $this->actingAs($viewer, 'sanctum')
+            ->getJson("/api/v1/admin/users/{$customer->id}")
+            ->assertOk()
+            ->json('data');
+
+        $this->assertArrayNotHasKey('orders', $payload);
+        $this->assertArrayNotHasKey('addresses', $payload);
+        $this->assertArrayNotHasKey('reviews', $payload);
+        $this->assertArrayNotHasKey('wishlist', $payload);
+    }
+
+    public function test_staff_without_users_view_cannot_view_user_detail(): void
+    {
+        $viewer = $this->staff(['products.view']);
+        $customer = User::factory()->create([
+            'role' => 'customer',
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($viewer, 'sanctum')
+            ->getJson("/api/v1/admin/users/{$customer->id}")
+            ->assertForbidden();
     }
 
     public function test_master_admin_can_list_users(): void

@@ -117,6 +117,7 @@ return [
     'invoice_cannot_be_deleted' => 'الفواتير سجلات مالية ولا يمكن حذفها نهائيًا.',
     'order_invalid_status_transition' => 'تغيير حالة الطلب بهذا الشكل غير مسموح.',
     'order_cannot_cancel_paid' => 'لا يمكن إلغاء هذا الطلب لوجود عملية دفع مدفوعة. قم باسترداد المبلغ بدلاً من ذلك.',
+    'order_confirm_requires_paid_payment' => 'لا يمكن تأكيد هذا الطلب إلا بعد أن تصبح عملية الدفع مدفوعة.',
     'refund_amount_exceeds_payment' => 'لا يمكن أن يتجاوز مبلغ الاسترداد مبلغ عملية الدفع.',
     'permissions_staff_only' => 'لا يمكن تعيين الصلاحيات إلا للموظفين.',
     'permission_invalid' => 'الصلاحية المحددة غير معروفة.',

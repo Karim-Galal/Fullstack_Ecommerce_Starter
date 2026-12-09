@@ -89,6 +89,15 @@ class ProductController extends Controller
             'images',
             'category',
             'category.translations',
+            'collections.translations',
+            'reviews' => fn ($query) => $query
+                ->with('user:id,name')
+                ->latest()
+                ->limit(50),
+            'orderItems' => fn ($query) => $query
+                ->with('order:id,number,status,currency,total,user_id,created_at')
+                ->latest('id')
+                ->limit(50),
         ]);
     }
 

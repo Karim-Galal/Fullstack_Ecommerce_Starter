@@ -9,6 +9,7 @@ use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -29,9 +30,49 @@ class UserController extends Controller
         return UserResource::collection($users);
     }
 
-    public function show(User $user)
+    public function show(Request $request, User $user)
     {
-        $this->authorize('update', $user);
+        $this->authorize('view', $user);
+
+        $viewer = $request->user();
+
+        if ($viewer->canAdmin('orders.view')) {
+            $user->setRelation(
+                'orders',
+                $user->orders()->with('payments')->latest()->limit(50)->get()
+            );
+        }
+
+        if ($viewer->canAdmin('addresses.view')) {
+            $user->setRelation(
+                'addresses',
+                $user->addresses()
+                    ->orderByDesc('is_default')
+                    ->latest()
+                    ->get()
+            );
+        }
+
+        if ($viewer->canAdmin('reviews.view')) {
+            $user->setRelation(
+                'reviews',
+                $user->reviews()
+                    ->with('product.translations')
+                    ->latest()
+                    ->limit(50)
+                    ->get()
+            );
+        }
+
+        if ($viewer->canAdmin('wishlists.view')) {
+            $user->setRelation(
+                'wishlist',
+                $user->wishlist()
+                    ->with(['translations', 'images'])
+                    ->latest('wishlists.created_at')
+                    ->get()
+            );
+        }
 
         return new UserResource($user);
     }

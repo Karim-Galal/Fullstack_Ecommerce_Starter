@@ -80,6 +80,125 @@ class OrderPaymentSafetyTest extends TestCase
         $this->assertSame(10, (int) $product->fresh()->stock);
     }
 
+    public function test_manual_confirmation_is_rejected_without_a_paid_payment(): void
+    {
+        $admin = $this->masterAdmin();
+        $customer = $this->customer();
+
+        foreach ([null, 'unpaid', 'pending', 'failed', 'expired'] as $paymentStatus) {
+            [$order] = $this->orderWithItem($customer);
+
+            if ($paymentStatus !== null) {
+                Payment::factory()->create([
+                    'order_id' => $order->id,
+                    'amount' => $order->total,
+                    'status' => $paymentStatus,
+                ]);
+            }
+
+            $this->actingAs($admin, 'sanctum')
+                ->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+                    'status' => 'confirmed',
+                ])
+                ->assertStatus(422)
+                ->assertJsonPath('errors.status.0', __('api.order_confirm_requires_paid_payment'));
+
+            $this->assertSame('pending', $order->fresh()->status);
+        }
+    }
+
+    public function test_manual_confirmation_succeeds_when_a_payment_is_paid(): void
+    {
+        $admin = $this->masterAdmin();
+        [$order] = $this->orderWithItem($this->customer());
+
+        Payment::factory()->create([
+            'order_id' => $order->id,
+            'amount' => $order->total,
+            'status' => 'paid',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+                'status' => 'confirmed',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'confirmed');
+
+        $this->assertSame('confirmed', $order->fresh()->status);
+    }
+
+    public function test_admin_order_response_exposes_payment_aware_available_transitions(): void
+    {
+        $admin = $this->masterAdmin();
+        $customer = $this->customer();
+
+        [$unpaidOrder] = $this->orderWithItem($customer);
+        Payment::factory()->create([
+            'order_id' => $unpaidOrder->id,
+            'amount' => $unpaidOrder->total,
+            'status' => 'pending',
+        ]);
+
+        [$paidOrder] = $this->orderWithItem($customer);
+        Payment::factory()->create([
+            'order_id' => $paidOrder->id,
+            'amount' => $paidOrder->total,
+            'status' => 'paid',
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson("/api/v1/admin/orders/{$unpaidOrder->id}")
+            ->assertOk()
+            ->assertJsonPath('data.available_transitions', ['cancelled']);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson("/api/v1/admin/orders/{$paidOrder->id}")
+            ->assertOk()
+            ->assertJsonPath('data.available_transitions', ['confirmed']);
+
+        $listPayload = $this->actingAs($admin, 'sanctum')
+            ->getJson('/api/v1/admin/orders')
+            ->assertOk()
+            ->json('data');
+
+        $byId = collect($listPayload)->keyBy('id');
+
+        $this->assertSame(
+            ['cancelled'],
+            $byId[$unpaidOrder->id]['available_transitions']
+        );
+        $this->assertSame(
+            ['confirmed'],
+            $byId[$paidOrder->id]['available_transitions']
+        );
+    }
+
+    public function test_automatic_payment_success_still_confirms_the_order(): void
+    {
+        Queue::fake();
+        Notification::fake();
+
+        $customer = $this->customer();
+        [$order] = $this->orderWithItem($customer);
+
+        $payment = Payment::factory()->create([
+            'order_id' => $order->id,
+            'amount' => $order->total,
+            'status' => 'pending',
+        ]);
+
+        app(PaymentStateService::class)->apply(
+            $payment,
+            'paid',
+            'gateway-confirm-reference',
+            []
+        );
+
+        $this->assertSame('paid', $payment->fresh()->status);
+        $this->assertSame('confirmed', $order->fresh()->status);
+    }
+
     public function test_late_payment_for_cancelled_order_is_recorded_without_confirming_it(): void
     {
         Queue::fake();

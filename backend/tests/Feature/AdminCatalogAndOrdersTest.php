@@ -10,6 +10,7 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductImageCleanup;
+use App\Models\Review;
 use App\Models\User;
 use App\Services\Payments\PaymentRefundService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -194,6 +195,33 @@ class AdminCatalogAndOrdersTest extends TestCase
         $this->assertContains('products/one/thumb.webp', $cleanup->paths);
     }
 
+    public function test_admin_product_detail_includes_collections_reviews_and_order_items(): void
+    {
+        $admin = $this->masterAdmin();
+        $customer = User::factory()->create();
+        $product = Product::factory()->create();
+        $collection = Collection::factory()->create();
+        $collection->products()->attach($product->id);
+        $review = Review::factory()->create([
+            'product_id' => $product->id,
+            'user_id' => $customer->id,
+        ]);
+        $order = Order::factory()->create(['user_id' => $customer->id]);
+        $item = OrderItem::factory()->create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+        ]);
+
+        $this->actingAs($admin, 'sanctum')
+            ->getJson("/api/v1/admin/products/{$product->id}")
+            ->assertOk()
+            ->assertJsonPath('collections.0.id', $collection->id)
+            ->assertJsonPath('reviews.0.id', $review->id)
+            ->assertJsonPath('order_items.0.id', $item->id)
+            ->assertJsonPath('order_items.0.order.id', $order->id)
+            ->assertJsonPath('reviews.0.user.id', $customer->id);
+    }
+
     public function test_staff_without_orders_permission_cannot_list_orders(): void
     {
         $staff = $this->staff(['products.view']);
@@ -230,6 +258,12 @@ class AdminCatalogAndOrdersTest extends TestCase
     {
         $admin = $this->masterAdmin();
         $order = Order::factory()->create(['status' => 'pending']);
+
+        Payment::factory()->create([
+            'order_id' => $order->id,
+            'amount' => $order->total,
+            'status' => 'paid',
+        ]);
 
         $this->actingAs($admin, 'sanctum')
             ->patchJson("/api/v1/admin/orders/{$order->id}/status", [

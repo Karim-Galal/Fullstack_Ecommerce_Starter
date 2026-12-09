@@ -115,6 +115,7 @@ return [
     'invoice_cannot_be_deleted' => 'Invoices are financial records and cannot be permanently deleted.',
     'order_invalid_status_transition' => 'This order status transition is not allowed.',
     'order_cannot_cancel_paid' => 'This order has a paid payment and cannot be cancelled. Refund the payment instead.',
+    'order_confirm_requires_paid_payment' => 'This order can only be confirmed after a payment has been paid.',
     'refund_amount_exceeds_payment' => 'The refund amount cannot exceed the payment amount.',
     'permissions_staff_only' => 'Permissions can only be assigned to staff users.',
     'permission_invalid' => 'The selected permission is not recognised.',
