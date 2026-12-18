@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Alert } from '@/components/ui/Alert';
@@ -43,38 +43,66 @@ export function AddressesPage() {
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [feedback, setFeedback] = useState(null);
+  const requestRef = useRef(null);
 
   const loadAddresses = useCallback(async () => {
+    requestRef.current?.abort();
+
+    const controller = new AbortController();
+    requestRef.current = controller;
+
     try {
-      const response = await addressService.list();
+      const response = await addressService.list({
+        signal: controller.signal,
+      });
+
+      if (controller.signal.aborted) return;
+
       setAddresses(Array.isArray(response?.data) ? response.data : []);
       setStatus('ready');
-    } catch {
+    } catch (error) {
+      if (controller.signal.aborted || error?.kind === 'cancelled') return;
+
       setAddresses([]);
       setStatus('error');
+    } finally {
+      if (requestRef.current === controller) {
+        requestRef.current = null;
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (!mounted || !isAuthenticated) return;
+    if (!mounted || !isAuthenticated) return undefined;
 
-    let cancelled = false;
+    requestRef.current?.abort();
+
+    const controller = new AbortController();
+    requestRef.current = controller;
 
     addressService
-      .list()
+      .list({ signal: controller.signal })
       .then((response) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
+
         setAddresses(Array.isArray(response?.data) ? response.data : []);
         setStatus('ready');
       })
-      .catch(() => {
-        if (cancelled) return;
+      .catch((error) => {
+        if (controller.signal.aborted || error?.kind === 'cancelled') return;
+
         setAddresses([]);
         setStatus('error');
+      })
+      .finally(() => {
+        if (requestRef.current === controller) {
+          requestRef.current = null;
+        }
       });
 
     return () => {
-      cancelled = true;
+      requestRef.current?.abort();
+      requestRef.current = null;
     };
   }, [mounted, isAuthenticated]);
 

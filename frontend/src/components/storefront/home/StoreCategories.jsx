@@ -23,15 +23,23 @@ export function StoreCategories() {
 
   const mountedRef = useRef(false);
   const requestIdRef = useRef(0);
+  const requestControllerRef = useRef(null);
 
   const fetchCategories = useCallback(async () => {
+    requestControllerRef.current?.abort();
+
+    const controller = new AbortController();
+    requestControllerRef.current = controller;
     const requestId = ++requestIdRef.current;
 
     try {
-      const response = await categoryService.list();
+      const response = await categoryService.list({
+        signal: controller.signal,
+      });
 
       if (
         !mountedRef.current ||
+        controller.signal.aborted ||
         requestId !== requestIdRef.current
       ) {
         return;
@@ -44,6 +52,8 @@ export function StoreCategories() {
     } catch (error) {
       if (
         !mountedRef.current ||
+        controller.signal.aborted ||
+        error?.kind === 'cancelled' ||
         requestId !== requestIdRef.current
       ) {
         return;
@@ -52,31 +62,40 @@ export function StoreCategories() {
       setCategories([]);
       setLoadError(error);
       setStatus('error');
+    } finally {
+      if (requestControllerRef.current === controller) {
+        requestControllerRef.current = null;
+      }
     }
   }, []);
 
   useEffect(() => {
     mountedRef.current = true;
+    requestControllerRef.current?.abort();
+
+    const controller = new AbortController();
+    requestControllerRef.current = controller;
     const requestId = ++requestIdRef.current;
 
-    const loadCategories = async () => {
-      try {
-        const response = await categoryService.list();
-
+    categoryService
+      .list({ signal: controller.signal })
+      .then((response) => {
         if (
           !mountedRef.current ||
+          controller.signal.aborted ||
           requestId !== requestIdRef.current
         ) {
           return;
         }
 
-        setCategories(
-          Array.isArray(response?.data) ? response.data : [],
-        );
+        setCategories(Array.isArray(response?.data) ? response.data : []);
         setStatus('ready');
-      } catch (error) {
+      })
+      .catch((error) => {
         if (
           !mountedRef.current ||
+          controller.signal.aborted ||
+          error?.kind === 'cancelled' ||
           requestId !== requestIdRef.current
         ) {
           return;
@@ -85,14 +104,18 @@ export function StoreCategories() {
         setCategories([]);
         setLoadError(error);
         setStatus('error');
-      }
-    };
-
-    loadCategories();
+      })
+      .finally(() => {
+        if (requestControllerRef.current === controller) {
+          requestControllerRef.current = null;
+        }
+      });
 
     return () => {
       mountedRef.current = false;
       requestIdRef.current += 1;
+      requestControllerRef.current?.abort();
+      requestControllerRef.current = null;
     };
   }, []);
 

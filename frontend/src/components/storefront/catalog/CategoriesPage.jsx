@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
@@ -21,22 +21,42 @@ export function CategoriesPage() {
 
   const [categories, setCategories] = useState([]);
   const [status, setStatus] = useState('loading');
+  const requestRef = useRef(null);
 
   const loadCategories = useCallback(() => {
+    requestRef.current?.abort();
+
+    const controller = new AbortController();
+    requestRef.current = controller;
+
     categoryService
-      .list()
+      .list({ signal: controller.signal })
       .then((response) => {
+        if (controller.signal.aborted) return;
+
         setCategories(Array.isArray(response?.data) ? response.data : []);
         setStatus('ready');
       })
-      .catch(() => {
+      .catch((error) => {
+        if (controller.signal.aborted || error?.kind === 'cancelled') return;
+
         setCategories([]);
         setStatus('error');
+      })
+      .finally(() => {
+        if (requestRef.current === controller) {
+          requestRef.current = null;
+        }
       });
   }, []);
 
   useEffect(() => {
     loadCategories();
+
+    return () => {
+      requestRef.current?.abort();
+      requestRef.current = null;
+    };
   }, [loadCategories]);
 
   const handleRetry = () => {

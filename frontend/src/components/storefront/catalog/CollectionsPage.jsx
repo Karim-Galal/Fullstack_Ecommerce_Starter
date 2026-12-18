@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
@@ -25,11 +25,19 @@ export function CollectionsPage() {
   const [pagination, setPagination] = useState(null);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('loading');
+  const requestRef = useRef(null);
 
   const loadCollections = useCallback(() => {
+    requestRef.current?.abort();
+
+    const controller = new AbortController();
+    requestRef.current = controller;
+
     collectionService
-      .list({ page, per_page: 12 })
+      .list({ page, per_page: 12 }, { signal: controller.signal })
       .then((response) => {
+        if (controller.signal.aborted) return;
+
         setCollections(Array.isArray(response?.data) ? response.data : []);
         setPagination({
           currentPage: Number(response?.current_page || 1),
@@ -37,15 +45,27 @@ export function CollectionsPage() {
         });
         setStatus('ready');
       })
-      .catch(() => {
+      .catch((error) => {
+        if (controller.signal.aborted || error?.kind === 'cancelled') return;
+
         setCollections([]);
         setPagination(null);
         setStatus('error');
+      })
+      .finally(() => {
+        if (requestRef.current === controller) {
+          requestRef.current = null;
+        }
       });
   }, [page]);
 
   useEffect(() => {
     loadCollections();
+
+    return () => {
+      requestRef.current?.abort();
+      requestRef.current = null;
+    };
   }, [loadCollections]);
 
   const handleRetry = () => {

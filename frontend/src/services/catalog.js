@@ -1,4 +1,4 @@
-import { api, csrf } from './api';
+import { api } from './api';
 
 function buildQuery(params = {}) {
   const query = new URLSearchParams();
@@ -12,68 +12,68 @@ function buildQuery(params = {}) {
 }
 
 export const productService = {
-  async list(params = {}) {
+  async list(params = {}, { signal } = {}) {
     const filters = typeof params === 'number' ? { page: params } : params;
     const query = buildQuery(filters);
 
-    return api(`/products${query ? `?${query}` : ''}`);
+    return api(`/products${query ? `?${query}` : ''}`, { signal });
   },
 
-  async get(identifier) {
-    return api(`/products/${encodeURIComponent(identifier)}`);
+  async get(identifier, { signal } = {}) {
+    return api(`/products/${encodeURIComponent(identifier)}`, { signal });
   },
 };
 
 export const categoryService = {
-  async list() {
-    return api('/categories');
+  async list({ signal } = {}) {
+    return api('/categories', { signal });
   },
 };
 
 export const collectionService = {
-  async list(params = {}) {
+  async list(params = {}, { signal } = {}) {
     const filters = typeof params === 'number' ? { page: params } : params;
     const query = buildQuery(filters);
 
-    return api(`/collections${query ? `?${query}` : ''}`);
+    return api(`/collections${query ? `?${query}` : ''}`, { signal });
   },
 
-  async get(identifier) {
-    return api(`/collections/${encodeURIComponent(identifier)}`);
+  async get(identifier, { signal } = {}) {
+    return api(`/collections/${encodeURIComponent(identifier)}`, { signal });
   },
 };
 
 export const cartService = {
-  async get() {
-    return api('/cart');
+  async get({ signal } = {}) {
+    return api('/cart', { signal });
   },
 
-  async add(productId, quantity) {
-    await csrf();
+  async add(productId, quantity, { signal } = {}) {
     return api('/cart/items', {
       method: 'POST',
       body: JSON.stringify({ product_id: productId, quantity }),
+      signal,
     });
   },
 
-  async update(itemId, quantity) {
-    await csrf();
+  async update(itemId, quantity, { signal } = {}) {
     return api(`/cart/items/${itemId}`, {
       method: 'PATCH',
       body: JSON.stringify({ quantity }),
+      signal,
     });
   },
 
-  async remove(itemId) {
-    await csrf();
+  async remove(itemId, { signal } = {}) {
     return api(`/cart/items/${itemId}`, {
       method: 'DELETE',
+      signal,
     });
   },
 };
 
 export const shippingMethodService = {
-  async list() {
-    return api('/shipping-methods');
+  async list({ signal } = {}) {
+    return api('/shipping-methods', { signal });
   },
 };

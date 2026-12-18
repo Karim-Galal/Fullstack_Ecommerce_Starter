@@ -260,11 +260,13 @@ export function AdminProductForm({ productId = null }) {
       const payload = buildPayload();
 
       if (isEdit) {
-        await adminProductService.update(productId, payload);
+        const response = await adminProductService.update(productId, payload);
+        const updated = response?.data || response;
+
         toast({ variant: 'success', description: t('productUpdated') });
-        router.refresh();
-        const refreshed = await adminProductService.get(productId);
-        setProduct(refreshed?.data || refreshed);
+        setProduct((current) =>
+          current ? { ...current, ...updated } : updated
+        );
       } else {
         const response = await adminProductService.create(payload);
         const created = response?.data || response;
@@ -300,10 +302,26 @@ export function AdminProductForm({ productId = null }) {
     try {
       const formData = new FormData();
       selectedFiles.forEach((file) => formData.append('images[]', file));
-      await adminProductService.uploadImages(productId, formData);
+      const response = await adminProductService.uploadImages(productId, formData);
+      const uploadedImages = Array.isArray(response?.data) ? response.data : [];
+
       setSelectedFiles([]);
       if (fileInputRef.current) fileInputRef.current.value = '';
-      await reloadProduct();
+      setProduct((current) => {
+        if (!current) return current;
+
+        const existingImages = Array.isArray(current.images)
+          ? current.images
+          : [];
+
+        return {
+          ...current,
+          images: [...existingImages, ...uploadedImages].sort(
+            (first, second) =>
+              Number(first.sort_order ?? 0) - Number(second.sort_order ?? 0)
+          ),
+        };
+      });
       toast({ variant: 'success', description: t('productImageUpload') });
     } catch (requestError) {
       toast({

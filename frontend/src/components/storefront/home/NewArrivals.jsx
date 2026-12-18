@@ -18,16 +18,6 @@ import { useToast } from '@/components/ui/feedback/ToastProvider';
 
 const MAX_PRODUCTS = 8;
 
-const MIN_LOADING_DURATION = 800;
-
-function waitForMinimumDuration(startedAt) {
-  const remainingTime = MIN_LOADING_DURATION - (Date.now() - startedAt);
-
-  return remainingTime > 0
-    ? new Promise((resolve) => setTimeout(resolve, remainingTime))
-    : Promise.resolve();
-}
-
 export function NewArrivals() {
   const locale = useLocale();
   const t = useTranslations('home');
@@ -43,6 +33,7 @@ export function NewArrivals() {
   const [addingIds, setAddingIds] = useState([]);
   const mountedRef = useRef(false);
   const requestIdRef = useRef(0);
+  const requestControllerRef = useRef(null);
   const addingRef = useRef(new Set());
 
   useEffect(() => {
@@ -54,13 +45,16 @@ export function NewArrivals() {
     };
   }, []);
 
-  const requestProducts = useCallback(async () => {
-    const response = await productService.list({
-      page: 1,
-      per_page: MAX_PRODUCTS,
-      sort: 'created_at',
-      direction: 'desc',
-    });
+  const requestProducts = useCallback(async (signal) => {
+    const response = await productService.list(
+      {
+        page: 1,
+        per_page: MAX_PRODUCTS,
+        sort: 'created_at',
+        direction: 'desc',
+      },
+      { signal },
+    );
 
     return Array.isArray(response?.data)
       ? response.data.slice(0, MAX_PRODUCTS)
@@ -83,57 +77,56 @@ export function NewArrivals() {
   }, []);
 
   const loadProducts = useCallback(async () => {
+    requestControllerRef.current?.abort();
+
+    const controller = new AbortController();
+    requestControllerRef.current = controller;
     const requestId = ++requestIdRef.current;
 
     try {
-      const items = await requestProducts();
+      const items = await requestProducts(controller.signal);
 
-      if (!mountedRef.current || requestId !== requestIdRef.current) {
+      if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        requestId !== requestIdRef.current
+      ) {
         return;
       }
 
       handleProductsLoaded(items);
     } catch (error) {
-      if (!mountedRef.current || requestId !== requestIdRef.current) {
+      if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        error?.kind === 'cancelled' ||
+        requestId !== requestIdRef.current
+      ) {
         return;
       }
 
       handleProductsError(error);
+    } finally {
+      if (requestControllerRef.current === controller) {
+        requestControllerRef.current = null;
+      }
     }
   }, [handleProductsError, handleProductsLoaded, requestProducts]);
 
   useEffect(() => {
     loadProducts();
+
+    return () => {
+      requestControllerRef.current?.abort();
+      requestControllerRef.current = null;
+    };
   }, [loadProducts]);
 
-  const handleRetry = async () => {
-    const requestId = ++requestIdRef.current;
-
+  const handleRetry = () => {
     setStatus('loading');
     setProducts([]);
     setLoadError(null);
-
-    const startedAt = Date.now();
-
-    try {
-      const items = await requestProducts();
-
-      await waitForMinimumDuration(startedAt);
-
-      if (!mountedRef.current || requestId !== requestIdRef.current) {
-        return;
-      }
-
-      handleProductsLoaded(items);
-    } catch (error) {
-      await waitForMinimumDuration(startedAt);
-
-      if (!mountedRef.current || requestId !== requestIdRef.current) {
-        return;
-      }
-
-      handleProductsError(error);
-    }
+    loadProducts();
   };
 
   const handleAddToCart = async (product) => {

@@ -135,6 +135,7 @@ export function CatalogPage() {
     });
   };
   const mountedRef = useRef(false);
+  const productRequestRef = useRef(null);
   const addingRef = useRef(new Set());
   const previousOverflowRef = useRef('');
   const closeAndApplyRef = useRef(null);
@@ -151,14 +152,17 @@ export function CatalogPage() {
 
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
 
     Promise.all([
-      categoryService.list(),
-      collectionService.list({ per_page: 100 }),
+      categoryService.list({ signal: controller.signal }),
+      collectionService.list(
+        { per_page: 100 },
+        { signal: controller.signal },
+      ),
     ])
       .then(([categoryResponse, collectionResponse]) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
 
         setCategories(
           Array.isArray(categoryResponse?.data) ? categoryResponse.data : [],
@@ -169,21 +173,28 @@ export function CatalogPage() {
             : [],
         );
       })
-      .catch(() => {
-        if (cancelled) return;
+      .catch((error) => {
+        if (controller.signal.aborted || error?.kind === 'cancelled') return;
         setCategories([]);
         setCollections([]);
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 
   const loadProducts = useCallback(() => {
+    productRequestRef.current?.abort();
+
+    const controller = new AbortController();
+    productRequestRef.current = controller;
+
     productService
-      .list({ ...filters, per_page: 12 })
+      .list({ ...filters, per_page: 12 }, { signal: controller.signal })
       .then((response) => {
+        if (controller.signal.aborted) return;
+
         setProducts(Array.isArray(response?.data) ? response.data : []);
         setPagination({
           currentPage: Number(response?.current_page || 1),
@@ -192,15 +203,26 @@ export function CatalogPage() {
         });
         setStatus('ready');
       })
-      .catch(() => {
+      .catch((error) => {
+        if (controller.signal.aborted || error?.kind === 'cancelled') return;
         setProducts([]);
         setPagination(null);
         setStatus('error');
+      })
+      .finally(() => {
+        if (productRequestRef.current === controller) {
+          productRequestRef.current = null;
+        }
       });
   }, [filters]);
 
   useEffect(() => {
     loadProducts();
+
+    return () => {
+      productRequestRef.current?.abort();
+      productRequestRef.current = null;
+    };
   }, [loadProducts]);
 
   useEffect(() => {

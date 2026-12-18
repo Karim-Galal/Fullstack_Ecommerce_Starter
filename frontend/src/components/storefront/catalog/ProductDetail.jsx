@@ -49,45 +49,76 @@ export function ProductDetail() {
   const [relatedAddingIds, setRelatedAddingIds] = useState([]);
   const relatedAddingRef = useRef(new Set());
 
+  const productRequestRef = useRef(null);
+
   const loadProduct = useCallback(() => {
-    productService
-      .get(identifier)
-      .then((response) => {
+    productRequestRef.current?.abort();
+
+    const controller = new AbortController();
+    productRequestRef.current = controller;
+    const { signal } = controller;
+
+    const load = async () => {
+      try {
+        const response = await productService.get(identifier, { signal });
+
+        if (signal.aborted) return;
+
         setProduct(response);
         setQuantity(1);
         setSelectedImage(0);
         setStatus('ready');
 
         if (response?.category_id) {
-          productService
-            .list({
-              category_id: response.category_id,
-              per_page: 5,
-              sort: 'created_at',
-              direction: 'desc',
-            })
-            .then((relatedResponse) => {
-              const items = Array.isArray(relatedResponse?.data)
-                ? relatedResponse.data
-                : [];
-              setRelated(
-                items.filter((item) => item.id !== response.id).slice(0, 4),
-              );
-            })
-            .catch(() => setRelated([]));
+          try {
+            const relatedResponse = await productService.list(
+              {
+                category_id: response.category_id,
+                per_page: 5,
+                sort: 'created_at',
+                direction: 'desc',
+              },
+              { signal },
+            );
+
+            if (signal.aborted) return;
+
+            const items = Array.isArray(relatedResponse?.data)
+              ? relatedResponse.data
+              : [];
+            setRelated(
+              items.filter((item) => item.id !== response.id).slice(0, 4),
+            );
+          } catch (relatedError) {
+            if (signal.aborted || relatedError?.kind === 'cancelled') return;
+            setRelated([]);
+          }
         } else {
           setRelated([]);
         }
-      })
-      .catch((error) => {
+      } catch (error) {
+        if (signal.aborted || error?.kind === 'cancelled') return;
+
         setProduct(null);
         setRelated([]);
         setStatus(error?.kind === 'not_found' ? 'not-found' : 'error');
-      });
+      } finally {
+        if (productRequestRef.current === controller) {
+          productRequestRef.current = null;
+        }
+      }
+    };
+
+    load();
   }, [identifier]);
 
   useEffect(() => {
     loadProduct();
+
+    return () => {
+      productRequestRef.current?.abort();
+      productRequestRef.current = null;
+    };
   }, [loadProduct]);
 
   const handleRetry = () => {

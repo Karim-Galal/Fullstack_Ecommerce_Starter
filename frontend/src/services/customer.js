@@ -1,97 +1,92 @@
-import { api, csrf } from './api';
+import { api } from './api';
 
 export const reviewService = {
-  async list(productId, page = 1) {
+  async list(productId, page = 1, { signal } = {}) {
     const params = new URLSearchParams({ page: page.toString() });
     if (productId) params.set('product_id', productId);
-    return api(`/reviews?${params.toString()}`);
+    return api(`/reviews?${params.toString()}`, { signal });
   },
 
-  async myReviews(page = 1) {
-    await csrf();
-    return api(`/reviews/mine?page=${page}`);
+  async myReviews(page = 1, { signal } = {}) {
+    return api(`/reviews/mine?page=${page}`, { signal });
   },
 
-  async get(reviewId) {
-    return api(`/reviews/${reviewId}`);
+  async get(reviewId, { signal } = {}) {
+    return api(`/reviews/${reviewId}`, { signal });
   },
 
-  async create(data) {
-    await csrf();
+  async create(data, { signal } = {}) {
     return api('/reviews', {
       method: 'POST',
       body: JSON.stringify(data),
+      signal,
     });
   },
 
-  async update(reviewId, data) {
-    await csrf();
+  async update(reviewId, data, { signal } = {}) {
     return api(`/reviews/${reviewId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
+      signal,
     });
   },
 
-  async delete(reviewId) {
-    await csrf();
-    return api(`/reviews/${reviewId}`, { method: 'DELETE' });
+  async delete(reviewId, { signal } = {}) {
+    return api(`/reviews/${reviewId}`, { method: 'DELETE', signal });
   },
 };
 
 export const wishlistService = {
-  async get() {
-    await csrf();
-    return api('/wishlist');
+  async get({ signal } = {}) {
+    return api('/wishlist', { signal });
   },
 
-  async add(productId) {
-    await csrf();
+  async add(productId, { signal } = {}) {
     return api('/wishlist', {
       method: 'POST',
       body: JSON.stringify({ product_id: productId }),
+      signal,
     });
   },
 
-  async remove(productId) {
-    await csrf();
-    return api(`/wishlist/${productId}`, { method: 'DELETE' });
+  async remove(productId, { signal } = {}) {
+    return api(`/wishlist/${productId}`, { method: 'DELETE', signal });
   },
 };
 
 export const addressService = {
-  async list() {
-    await csrf();
-    return api('/addresses');
+  async list({ signal } = {}) {
+    return api('/addresses', { signal });
   },
 
-  async get(addressId) {
-    await csrf();
-    return api(`/addresses/${addressId}`);
+  async get(addressId, { signal } = {}) {
+    return api(`/addresses/${addressId}`, { signal });
   },
 
-  async create(data) {
-    await csrf();
+  async create(data, { signal } = {}) {
     return api('/addresses', {
       method: 'POST',
       body: JSON.stringify(data),
+      signal,
     });
   },
 
-  async update(addressId, data) {
-    await csrf();
+  async update(addressId, data, { signal } = {}) {
     return api(`/addresses/${addressId}`, {
       method: 'PATCH',
       body: JSON.stringify(data),
+      signal,
     });
   },
 
-  async delete(addressId) {
-    await csrf();
-    return api(`/addresses/${addressId}`, { method: 'DELETE' });
+  async delete(addressId, { signal } = {}) {
+    return api(`/addresses/${addressId}`, { method: 'DELETE', signal });
   },
 
-  async setDefault(addressId) {
-    await csrf();
-    return api(`/addresses/${addressId}/default`, { method: 'PATCH' });
+  async setDefault(addressId, { signal } = {}) {
+    return api(`/addresses/${addressId}/default`, {
+      method: 'PATCH',
+      signal,
+    });
   },
 };

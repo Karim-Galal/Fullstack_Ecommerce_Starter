@@ -6,6 +6,7 @@ const apiUrl =
 const backendUrl = apiUrl.replace(/\/api\/v1\/?$/, '');
 const guestCartTokenKey = 'guest-cart-token';
 const requestTimeout = 15000;
+const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 const supportedLocales = ['en', 'ar'];
 const defaultLocale = 'en';
@@ -68,16 +69,27 @@ export function normalizeApiError(error) {
   }
 
   if (!axios.isAxiosError(error)) {
+    if (
+      error?.name === 'AbortError' ||
+      error?.name === 'CanceledError' ||
+      error?.code === 'ABORT_ERR'
+    ) {
+      return new ApiError('Request was cancelled.', {
+        kind: 'cancelled',
+        code: error.code || 'ERR_CANCELED',
+      });
+    }
+
     return new ApiError(
       'An unexpected error occurred.',
       { kind: 'unknown' },
     );
   }
 
-  if (error.code === 'ERR_CANCELED') {
+  if (axios.isCancel(error) || error.code === 'ERR_CANCELED') {
     return new ApiError('Request was cancelled.', {
       kind: 'cancelled',
-      code: error.code,
+      code: error.code || 'ERR_CANCELED',
     });
   }
 
@@ -167,7 +179,10 @@ function saveGuestCartToken(token) {
   }
 }
 
-export async function csrf() {
+let csrfState = null;
+let csrfGeneration = 0;
+
+async function requestCsrfCookie() {
   try {
     await axios.get(`${backendUrl}/sanctum/csrf-cookie`, {
       timeout: requestTimeout,
@@ -183,10 +198,43 @@ export async function csrf() {
   }
 }
 
+function getCsrfState() {
+  if (!csrfState) {
+    const generation = ++csrfGeneration;
+    const state = { generation, promise: null };
+
+    state.promise = requestCsrfCookie().then(
+      () => undefined,
+      (error) => {
+        if (csrfState === state) {
+          csrfState = null;
+        }
+        throw error;
+      },
+    );
+
+    csrfState = state;
+  }
+
+  return csrfState;
+}
+
+function invalidateCsrf(generation) {
+  if (csrfState?.generation === generation) {
+    csrfState = null;
+  }
+}
+
+export async function csrf() {
+  await getCsrfState().promise;
+}
+
 export async function api(path, options = {}) {
   const { headers, locale, body, ...requestOptions } = options;
   const language = normalizeLocale(locale || getCurrentLocale());
   const data = body !== undefined ? body : requestOptions.data;
+  const method = String(requestOptions.method || 'GET').toUpperCase();
+  const requiresCsrf = !safeMethods.has(method);
 
   const requestHeaders = {
     'Accept-Language': language,
@@ -203,18 +251,45 @@ export async function api(path, options = {}) {
     requestHeaders['Content-Type'] = undefined;
   }
 
-  try {
-    const response = await apiClient.request({
-      ...requestOptions,
-      url: path,
-      data,
-      headers: requestHeaders,
-    });
+  const requestConfig = {
+    ...requestOptions,
+    url: path,
+    data,
+    headers: requestHeaders,
+  };
 
+  const handleResponse = (response) => {
     saveGuestCartToken(response.headers['x-guest-cart']);
 
     return response.status === 204 ? null : response.data;
+  };
+
+  let csrfGenerationUsed = null;
+
+  if (requiresCsrf) {
+    const state = getCsrfState();
+    csrfGenerationUsed = state.generation;
+    await state.promise;
+  }
+
+  try {
+    const response = await apiClient.request(requestConfig);
+    return handleResponse(response);
   } catch (error) {
+    if (requiresCsrf && error?.response?.status === 419) {
+      invalidateCsrf(csrfGenerationUsed);
+
+      const refreshedState = getCsrfState();
+      await refreshedState.promise;
+
+      try {
+        const retryResponse = await apiClient.request(requestConfig);
+        return handleResponse(retryResponse);
+      } catch (retryError) {
+        throw normalizeApiError(retryError);
+      }
+    }
+
     throw normalizeApiError(error);
   }
 }

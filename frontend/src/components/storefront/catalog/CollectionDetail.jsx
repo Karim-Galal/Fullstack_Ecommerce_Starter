@@ -42,23 +42,43 @@ export function CollectionDetail() {
   const [collection, setCollection] = useState(null);
   const [status, setStatus] = useState('loading');
   const [addingIds, setAddingIds] = useState([]);
+  const requestRef = useRef(null);
   const addingRef = useRef(new Set());
 
   const loadCollection = useCallback(() => {
+    requestRef.current?.abort();
+
+    const controller = new AbortController();
+    requestRef.current = controller;
+
     collectionService
-      .get(identifier)
+      .get(identifier, { signal: controller.signal })
       .then((response) => {
+        if (controller.signal.aborted) return;
+
         setCollection(response);
         setStatus('ready');
       })
       .catch((error) => {
+        if (controller.signal.aborted || error?.kind === 'cancelled') return;
+
         setCollection(null);
         setStatus(error?.kind === 'not_found' ? 'not-found' : 'error');
+      })
+      .finally(() => {
+        if (requestRef.current === controller) {
+          requestRef.current = null;
+        }
       });
   }, [identifier]);
 
   useEffect(() => {
     loadCollection();
+
+    return () => {
+      requestRef.current?.abort();
+      requestRef.current = null;
+    };
   }, [loadCollection]);
 
   const handleRetry = () => {
