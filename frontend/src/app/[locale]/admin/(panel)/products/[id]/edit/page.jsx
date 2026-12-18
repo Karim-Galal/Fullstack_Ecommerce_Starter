@@ -5,7 +5,7 @@ export const metadata = {
 };
 
 export default async function AdminEditProductRoute({ params }) {
-  const { productId } = await params;
+  const { id } = await params;
 
-  return <AdminProductForm productId={productId} />;
+  return <AdminProductForm productId={id} />;
 }

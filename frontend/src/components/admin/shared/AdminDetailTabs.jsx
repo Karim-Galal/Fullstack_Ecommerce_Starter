@@ -100,3 +100,24 @@ export function AdminDetailTabs({ tabs, activeTab, onChange, label }) {
     </div>
   );
 }
+
+/**
+ * Tab panel shared by admin detail pages. The outer element keeps a stable
+ * role/aria relationship while the inner content is keyed by the active tab so
+ * the short entrance transition replays without remounting the page.
+ */
+export function AdminDetailPanel({ activeTab, children }) {
+  return (
+    <div
+      role="tabpanel"
+      id={`admin-detail-panel-${activeTab}`}
+      aria-labelledby={`admin-detail-tab-${activeTab}`}
+      tabIndex={0}
+      className="mt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <div key={activeTab} className="animate-tab-in motion-reduce:animate-none">
+        {children}
+      </div>
+    </div>
+  );
+}

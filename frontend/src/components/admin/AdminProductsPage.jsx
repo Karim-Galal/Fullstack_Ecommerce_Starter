@@ -461,18 +461,12 @@ export function AdminProductsPage() {
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              {canEdit ? (
-                <Link
-                  href={`/${locale}/admin/products/${product.id}/edit`}
-                  className="block truncate font-medium text-text-primary hover:text-primary"
-                >
-                  {productName}
-                </Link>
-              ) : (
-                <p className="truncate font-medium text-text-primary">
-                  {productName}
-                </p>
-              )}
+              <Link
+                href={`/${locale}/admin/products/${product.id}`}
+                className="block truncate font-medium text-text-primary hover:text-primary hover:underline"
+              >
+                {productName}
+              </Link>
 
               <p className="mt-0.5 truncate text-xs text-text-tertiary">
                 {t('productsTableSku')}: {product.sku || '—'}
@@ -676,11 +670,8 @@ export function AdminProductsPage() {
               getSelectionLabel={(product) =>
                 getProductName(product, locale) || t('productsUntitled')
               }
-              getRowHref={
-                canEdit
-                  ? (product) =>
-                      `/${locale}/admin/products/${product.id}/edit`
-                  : undefined
+              getRowHref={(product) =>
+                `/${locale}/admin/products/${product.id}`
               }
             />
 

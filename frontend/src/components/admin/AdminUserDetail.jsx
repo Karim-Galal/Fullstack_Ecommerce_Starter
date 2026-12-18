@@ -12,7 +12,10 @@ import {
   AdminPageHeader,
   AdminPermissionDenied,
 } from '@/components/admin/shared/AdminPageHeader';
-import { AdminDetailTabs } from '@/components/admin/shared/AdminDetailTabs';
+import {
+  AdminDetailPanel,
+  AdminDetailTabs,
+} from '@/components/admin/shared/AdminDetailTabs';
 import {
   AdminStatusBadge,
   AdminTable,
@@ -168,7 +171,7 @@ export function AdminUserDetail({ userId }) {
 
       <section className="rounded-xl border border-border bg-surface p-5">
         <h2 className="font-semibold text-text-primary">
-          {t('sessionTitle')}
+          {t('accountTimeline')}
         </h2>
         <dl className="mt-3">
           <DetailRow label={t('userMemberSince')}>
@@ -448,6 +451,7 @@ export function AdminUserDetail({ userId }) {
         eyebrow={t('userDetailEyebrow')}
         title={user.name}
         description={user.email}
+        descriptionClassName="mt-0"
         actions={
           <Link
             href={`/${locale}/admin/users`}
@@ -474,19 +478,13 @@ export function AdminUserDetail({ userId }) {
         label={t('userTabsLabel')}
       />
 
-      <div
-        role="tabpanel"
-        id={`admin-detail-panel-${currentTab}`}
-        aria-labelledby={`admin-detail-tab-${currentTab}`}
-        tabIndex={0}
-        className="mt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      >
+      <AdminDetailPanel activeTab={currentTab}>
         {currentTab === 'overview' && renderOverview()}
         {currentTab === 'orders' && renderOrders()}
         {currentTab === 'addresses' && renderAddresses()}
         {currentTab === 'reviews' && renderReviews()}
         {currentTab === 'wishlist' && renderWishlist()}
-      </div>
+      </AdminDetailPanel>
     </div>
   );
 }

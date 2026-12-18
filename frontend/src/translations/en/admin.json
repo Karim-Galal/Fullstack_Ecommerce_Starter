@@ -35,6 +35,7 @@
   "noSectionsTitle": "No sections available",
   "noSectionsText": "Your account does not have access to any admin sections yet. Contact a master administrator if you need access.",
   "sessionTitle": "Your session",
+  "accountTimeline": "Account timeline",
   "sessionName": "Name",
   "sessionRole": "Role",
   "sessionEmail": "Email",

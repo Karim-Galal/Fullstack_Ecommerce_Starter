@@ -47,6 +47,39 @@
   }
 }
 
+@keyframes tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes step-in-forward {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes step-in-backward {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 @keyframes toolbar-in {
   from {
     opacity: 0;
@@ -141,6 +174,26 @@
 
 .animate-fade-out {
   animation: fade-out 0.2s ease-in;
+}
+
+.animate-tab-in {
+  animation: tab-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-step-forward {
+  animation: step-in-forward 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-step-backward {
+  animation: step-in-backward 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+[dir="rtl"] .animate-step-forward {
+  animation-name: step-in-backward;
+}
+
+[dir="rtl"] .animate-step-backward {
+  animation-name: step-in-forward;
 }
 
 .animate-toolbar-in {

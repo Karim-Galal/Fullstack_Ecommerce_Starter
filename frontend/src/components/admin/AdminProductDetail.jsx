@@ -12,7 +12,10 @@ import {
   AdminPageHeader,
   AdminPermissionDenied,
 } from '@/components/admin/shared/AdminPageHeader';
-import { AdminDetailTabs } from '@/components/admin/shared/AdminDetailTabs';
+import {
+  AdminDetailPanel,
+  AdminDetailTabs,
+} from '@/components/admin/shared/AdminDetailTabs';
 import {
   AdminStatusBadge,
   AdminTable,
@@ -520,19 +523,13 @@ export function AdminProductDetail({ productId }) {
         label={t('productTabsLabel')}
       />
 
-      <div
-        role="tabpanel"
-        id={`admin-detail-panel-${currentTab}`}
-        aria-labelledby={`admin-detail-tab-${currentTab}`}
-        tabIndex={0}
-        className="mt-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      >
+      <AdminDetailPanel activeTab={currentTab}>
         {currentTab === 'overview' && renderOverview()}
         {currentTab === 'inventory' && renderInventory()}
         {currentTab === 'images' && renderImages()}
         {currentTab === 'orders' && renderOrders()}
         {currentTab === 'reviews' && renderReviews()}
-      </div>
+      </AdminDetailPanel>
     </div>
   );
 }

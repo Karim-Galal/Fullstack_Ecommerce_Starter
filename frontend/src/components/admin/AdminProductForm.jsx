@@ -69,6 +69,7 @@ export function AdminProductForm({ productId = null }) {
   const [categories, setCategories] = useState([]);
   const [product, setProduct] = useState(null);
   const [step, setStep] = useState(0);
+  const [stepDirection, setStepDirection] = useState('forward');
   const [loading, setLoading] = useState(isEdit);
   const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -187,9 +188,14 @@ export function AdminProductForm({ productId = null }) {
     return Object.keys(errors).length === 0;
   };
 
+  const goToStep = (nextStep) => {
+    setStepDirection(nextStep >= step ? 'forward' : 'backward');
+    setStep(nextStep);
+  };
+
   const goNext = () => {
     if (!validateStep(step)) return;
-    setStep((current) => Math.min(current + 1, STEPS.length - 1));
+    goToStep(Math.min(step + 1, STEPS.length - 1));
   };
 
   const buildPayload = () => {
@@ -243,7 +249,7 @@ export function AdminProductForm({ productId = null }) {
 
   const handleSubmit = async () => {
     if (!validateStep(1)) {
-      setStep(1);
+      goToStep(1);
       return;
     }
 
@@ -578,7 +584,7 @@ export function AdminProductForm({ productId = null }) {
               <button
                 type="button"
                 onClick={() => {
-                  if (index <= step || validateStep(step)) setStep(index);
+                  if (index <= step || validateStep(step)) goToStep(index);
                 }}
                 className={`mb-2 flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
                   isActive
@@ -624,7 +630,11 @@ export function AdminProductForm({ productId = null }) {
 
       <div
         key={step}
-        className="animate-fade-in rounded-xl border border-border bg-surface p-5 motion-reduce:animate-none"
+        className={`${
+          stepDirection === 'forward'
+            ? 'animate-step-forward'
+            : 'animate-step-backward'
+        } rounded-xl border border-border bg-surface p-5 motion-reduce:animate-none`}
       >
         {step === 0 && (
           <div className="space-y-4">
@@ -962,7 +972,7 @@ export function AdminProductForm({ productId = null }) {
       <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Button
           variant="outline"
-          onClick={() => setStep((current) => Math.max(current - 1, 0))}
+          onClick={() => goToStep(Math.max(step - 1, 0))}
           disabled={step === 0 || saving}
           className="w-full sm:w-auto"
         >
