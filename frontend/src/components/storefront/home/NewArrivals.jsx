@@ -1,39 +1,46 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { ProductCard } from '@/components/storefront/ProductCard';
 import { ProductGridSkeleton } from '@/components/ui/skeletons/ProductGridSkeleton';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { Icon } from '@/components/icons';
+import { useQuery } from '@/hooks/useQuery';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { syncCartData } from '@/lib/cart-query';
 import { getProductName } from '@/lib/product';
+import { CATALOG_STALE_TIME, queryKeys } from '@/lib/query-keys';
 import { cartService, productService } from '@/services/catalog';
+import { useAuthStore } from '@/stores/authStore';
 import { useCartStore } from '@/stores/cartStore';
 import { useWishlistStore } from '@/stores/wishlistStore';
 import { useToast } from '@/components/ui/feedback/ToastProvider';
 
 const MAX_PRODUCTS = 8;
+const NEW_ARRIVALS_QUERY = {
+  page: 1,
+  per_page: MAX_PRODUCTS,
+  sort: 'created_at',
+  direction: 'desc',
+};
 
 export function NewArrivals() {
   const locale = useLocale();
   const t = useTranslations('home');
   const tCommon = useTranslations('common');
   const { toast } = useToast();
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const setCart = useCartStore((state) => state.setCart);
   const toggleWishlist = useWishlistStore((state) => state.toggleItem);
   const wishlistItems = useWishlistStore((state) => state.items);
 
-  const [status, setStatus] = useState('loading');
-  const [products, setProducts] = useState([]);
-  const [loadError, setLoadError] = useState(null);
   const [addingIds, setAddingIds] = useState([]);
   const mountedRef = useRef(false);
-  const requestIdRef = useRef(0);
-  const requestControllerRef = useRef(null);
   const addingRef = useRef(new Set());
 
   useEffect(() => {
@@ -41,92 +48,28 @@ export function NewArrivals() {
 
     return () => {
       mountedRef.current = false;
-      requestIdRef.current += 1;
     };
   }, []);
 
-  const requestProducts = useCallback(async (signal) => {
-    const response = await productService.list(
-      {
-        page: 1,
-        per_page: MAX_PRODUCTS,
-        sort: 'created_at',
-        direction: 'desc',
-      },
-      { signal },
-    );
+  const {
+    data: response,
+    status,
+    error: loadError,
+    isRefreshing,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.publicProducts(NEW_ARRIVALS_QUERY),
+    queryFn: ({ signal }) =>
+      productService.list(NEW_ARRIVALS_QUERY, { signal }),
+    staleTime: CATALOG_STALE_TIME,
+  });
 
-    return Array.isArray(response?.data)
-      ? response.data.slice(0, MAX_PRODUCTS)
-      : [];
-  }, []);
-
-  const handleProductsLoaded = useCallback((items) => {
-    if (!mountedRef.current) return;
-
-    setProducts(items);
-    setStatus('ready');
-  }, []);
-
-  const handleProductsError = useCallback((error) => {
-    if (!mountedRef.current) return;
-
-    setProducts([]);
-    setLoadError(error);
-    setStatus('error');
-  }, []);
-
-  const loadProducts = useCallback(async () => {
-    requestControllerRef.current?.abort();
-
-    const controller = new AbortController();
-    requestControllerRef.current = controller;
-    const requestId = ++requestIdRef.current;
-
-    try {
-      const items = await requestProducts(controller.signal);
-
-      if (
-        !mountedRef.current ||
-        controller.signal.aborted ||
-        requestId !== requestIdRef.current
-      ) {
-        return;
-      }
-
-      handleProductsLoaded(items);
-    } catch (error) {
-      if (
-        !mountedRef.current ||
-        controller.signal.aborted ||
-        error?.kind === 'cancelled' ||
-        requestId !== requestIdRef.current
-      ) {
-        return;
-      }
-
-      handleProductsError(error);
-    } finally {
-      if (requestControllerRef.current === controller) {
-        requestControllerRef.current = null;
-      }
-    }
-  }, [handleProductsError, handleProductsLoaded, requestProducts]);
-
-  useEffect(() => {
-    loadProducts();
-
-    return () => {
-      requestControllerRef.current?.abort();
-      requestControllerRef.current = null;
-    };
-  }, [loadProducts]);
+  const products = Array.isArray(response?.data)
+    ? response.data.slice(0, MAX_PRODUCTS)
+    : [];
 
   const handleRetry = () => {
-    setStatus('loading');
-    setProducts([]);
-    setLoadError(null);
-    loadProducts();
+    refetch();
   };
 
   const handleAddToCart = async (product) => {
@@ -140,6 +83,7 @@ export function NewArrivals() {
 
       if (!mountedRef.current) return;
 
+      syncCartData(userId, response);
       setCart(response);
       toast({
         variant: 'success',
@@ -184,13 +128,18 @@ export function NewArrivals() {
             description={t('arrivals.description')}
           />
 
-          <Link
-            href={`/${locale}/products?sort=created_at&direction=desc`}
-            className="inline-flex items-center gap-2 text-sm font-medium text-text-primary underline-offset-4 transition-colors hover:text-accent hover:underline"
-          >
-            {t('arrivals.viewAll')}
-            <Icon name="arrowRight" size="sm" className="rtl:rotate-180" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-4">
+            {isRefreshing && (
+              <RefreshingIndicator label={tCommon('refreshing')} />
+            )}
+            <Link
+              href={`/${locale}/products?sort=created_at&direction=desc`}
+              className="inline-flex items-center gap-2 text-sm font-medium text-text-primary underline-offset-4 transition-colors hover:text-accent hover:underline"
+            >
+              {t('arrivals.viewAll')}
+              <Icon name="arrowRight" size="sm" className="rtl:rotate-180" />
+            </Link>
+          </div>
         </div>
 
         <div className="mt-10 sm:mt-12">

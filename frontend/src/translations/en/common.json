@@ -1,6 +1,7 @@
 {
   "appName": "LUMA SILVER",
   "loading": "Loading...",
+  "refreshing": "Updating...",
   "error": "An error occurred",
   "retry": "Retry",
   "save": "Save",

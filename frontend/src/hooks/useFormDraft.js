@@ -5,10 +5,17 @@ import { useCallback, useEffect, useRef } from 'react';
 const STORAGE_PREFIX = 'admin-form-draft:';
 const STORAGE_VERSION = 1;
 
-function buildDraftKey(resource, recordId) {
-  const scope = recordId === null || recordId === undefined ? 'create' : `edit:${recordId}`;
+function buildDraftKey(resource, recordId, userId) {
+  const scope =
+    recordId === null || recordId === undefined
+      ? 'create'
+      : `edit:${recordId}`;
+  const owner =
+    userId === null || userId === undefined || userId === ''
+      ? 'guest'
+      : String(userId);
 
-  return `${STORAGE_PREFIX}${resource}:${scope}`;
+  return `${STORAGE_PREFIX}user:${owner}:${resource}:${scope}`;
 }
 
 function getStorage() {
@@ -83,12 +90,17 @@ export function isFormDraftDirty(value, baseline, omitKeys = []) {
  * Read a persisted draft. Returns `null` when storage is unavailable, the key
  * is missing, or the stored payload is not valid draft JSON.
  */
-export function readFormDraft(resource, recordId = null, omitKeys = []) {
+export function readFormDraft(
+  resource,
+  recordId = null,
+  omitKeys = [],
+  userId = null
+) {
   const storage = getStorage();
   if (!storage) return null;
 
   try {
-    const raw = storage.getItem(buildDraftKey(resource, recordId));
+    const raw = storage.getItem(buildDraftKey(resource, recordId, userId));
     if (!raw) return null;
 
     const parsed = JSON.parse(raw);
@@ -109,24 +121,24 @@ export function readFormDraft(resource, recordId = null, omitKeys = []) {
   }
 }
 
-export function clearFormDraft(resource, recordId = null) {
+export function clearFormDraft(resource, recordId = null, userId = null) {
   const storage = getStorage();
   if (!storage) return;
 
   try {
-    storage.removeItem(buildDraftKey(resource, recordId));
+    storage.removeItem(buildDraftKey(resource, recordId, userId));
   } catch {
     // Storage failures must never break the form.
   }
 }
 
-function writeFormDraft(resource, recordId, data) {
+function writeFormDraft(resource, recordId, data, userId) {
   const storage = getStorage();
   if (!storage) return;
 
   try {
     storage.setItem(
-      buildDraftKey(resource, recordId),
+      buildDraftKey(resource, recordId, userId),
       JSON.stringify(
         {
           version: STORAGE_VERSION,
@@ -155,6 +167,7 @@ function writeFormDraft(resource, recordId, data) {
 export function useFormDraft({
   resource,
   recordId = null,
+  userId = null,
   value,
   baseline,
   enabled = true,
@@ -173,16 +186,16 @@ export function useFormDraft({
     const base = omitFields(baseline, omitKeysRef.current);
 
     if (isEqual(next, base)) {
-      clearFormDraft(resource, recordId);
+      clearFormDraft(resource, recordId, userId);
       return;
     }
 
-    writeFormDraft(resource, recordId, next);
-  }, [resource, recordId, value, baseline, enabled]);
+    writeFormDraft(resource, recordId, next, userId);
+  }, [resource, recordId, userId, value, baseline, enabled]);
 
   const discardDraft = useCallback(() => {
-    clearFormDraft(resource, recordId);
-  }, [resource, recordId]);
+    clearFormDraft(resource, recordId, userId);
+  }, [resource, recordId, userId]);
 
   return { discardDraft };
 }

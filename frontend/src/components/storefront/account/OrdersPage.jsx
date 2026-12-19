@@ -1,6 +1,5 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/Badge';
@@ -9,7 +8,11 @@ import { Breadcrumbs } from '@/components/ui/navigation/Breadcrumbs';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
 import { PageSkeleton } from '@/components/ui/skeletons/PageSkeleton';
+import { OrderListSkeleton } from '@/components/ui/skeletons/OrderListSkeleton';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
 import { Icon } from '@/components/icons';
+import { useQuery } from '@/hooks/useQuery';
+import { queryKeys } from '@/lib/query-keys';
 import { orderService } from '@/services/checkout';
 import { formatProductPrice } from '@/lib/product';
 import { useAuthStore } from '@/stores/authStore';
@@ -27,50 +30,29 @@ export function OrdersPage() {
   const locale = useLocale();
   const t = useTranslations('account');
   const tNav = useTranslations('navigation');
+  const tCommon = useTranslations('common');
 
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
 
   const mounted = useIsMounted();
-  const [orders, setOrders] = useState([]);
-  const [status, setStatus] = useState('loading');
 
-  const loadOrders = useCallback(async () => {
-    try {
-      const response = await orderService.list();
-      setOrders(Array.isArray(response?.data) ? response.data : []);
-      setStatus('ready');
-    } catch {
-      setOrders([]);
-      setStatus('error');
-    }
-  }, []);
+  const {
+    data: response,
+    status,
+    isRefreshing,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.orders(userId),
+    queryFn: ({ signal }) => orderService.list({ signal }),
+    enabled: mounted && isAuthenticated,
+    staleTime: 0,
+  });
 
-  useEffect(() => {
-    if (!mounted || !isAuthenticated) return;
-
-    let cancelled = false;
-
-    orderService
-      .list()
-      .then((response) => {
-        if (cancelled) return;
-        setOrders(Array.isArray(response?.data) ? response.data : []);
-        setStatus('ready');
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setOrders([]);
-        setStatus('error');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [mounted, isAuthenticated]);
+  const orders = Array.isArray(response?.data) ? response.data : [];
 
   const handleRetry = () => {
-    setStatus('loading');
-    loadOrders();
+    refetch();
   };
 
   const breadcrumbItems = [
@@ -114,20 +96,25 @@ export function OrdersPage() {
     <div className="shell py-10 sm:py-14">
       <Breadcrumbs items={breadcrumbItems} className="mb-8 text-sm" />
 
-      <SectionHeading
-        as="h1"
-        eyebrow={t('eyebrow')}
-        title={t('ordersTitle')}
-        description={t('ordersDescription')}
-        className="max-w-2xl"
-        titleClassName="text-4xl font-normal tracking-[-0.035em] text-text-primary sm:text-5xl"
-        descriptionClassName="mt-4 text-sm leading-7 text-text-secondary sm:text-base"
-      />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <SectionHeading
+          as="h1"
+          eyebrow={t('eyebrow')}
+          title={t('ordersTitle')}
+          description={t('ordersDescription')}
+          className="max-w-2xl"
+          titleClassName="text-4xl font-normal tracking-[-0.035em] text-text-primary sm:text-5xl"
+          descriptionClassName="mt-4 text-sm leading-7 text-text-secondary sm:text-base"
+        />
+        {isRefreshing && status === 'ready' && (
+          <RefreshingIndicator label={tCommon('refreshing')} />
+        )}
+      </div>
 
       <div className="mt-10">
         {status === 'loading' && (
           <div role="status" aria-label={t('loading')}>
-            <PageSkeleton />
+            <OrderListSkeleton count={3} />
             <span className="sr-only">{t('loading')}</span>
           </div>
         )}

@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
 import { useToast } from '@/components/ui/feedback/ToastProvider';
 import {
   AdminPageHeader,
@@ -41,7 +42,12 @@ export function AdminInvoiceDetail({ invoiceId }) {
     status,
     error,
     refresh,
-  } = useAdminResource(fetchInvoice, { enabled: canView });
+    isRefreshing,
+  } = useAdminResource(fetchInvoice, {
+    enabled: canView,
+    resource: 'invoices',
+    id: invoiceId,
+  });
 
   const handleRestore = async () => {
     setRestoring(true);
@@ -106,12 +112,17 @@ export function AdminInvoiceDetail({ invoiceId }) {
         title={t('invoiceDetailTitle', { number: invoice.number })}
         description={formatDateTime(invoice.issued_at, locale)}
         actions={
-          <Link
-            href={`/${locale}/admin/invoices`}
-            className="text-sm font-medium text-primary hover:underline"
-          >
-            {t('invoiceBack')}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {isRefreshing && (
+              <RefreshingIndicator label={tCommon('refreshing')} />
+            )}
+            <Link
+              href={`/${locale}/admin/invoices`}
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              {t('invoiceBack')}
+            </Link>
+          </div>
         }
       />
 

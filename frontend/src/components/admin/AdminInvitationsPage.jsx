@@ -83,6 +83,7 @@ export function AdminInvitationsPage() {
   const { discardDraft } = useFormDraft({
     resource: 'invitations',
     recordId: null,
+    userId: currentUser?.id ?? null,
     value: form,
     baseline,
     enabled: dialogOpen && !saving,
@@ -101,7 +102,12 @@ export function AdminInvitationsPage() {
   };
 
   const openCreate = () => {
-    const restored = readFormDraft('invitations', null);
+    const restored = readFormDraft(
+      'invitations',
+      null,
+      [],
+      currentUser?.id ?? null
+    );
 
     setBaseline(emptyForm);
     setForm(restored ? { ...emptyForm, ...restored } : emptyForm);

@@ -1,4 +1,5 @@
 import { api, csrf } from './api';
+import { invalidateQueries, queryKeyStartsWith } from '@/lib/query-cache';
 
 function buildQuery(params = {}) {
   const query = new URLSearchParams();
@@ -29,12 +30,54 @@ async function request(path, { method = 'GET', body, signal } = {}) {
   });
 }
 
+function invalidateAdmin() {
+  invalidateQueries((key) => queryKeyStartsWith(key, ['admin']));
+}
+
+function invalidatePublic() {
+  invalidateQueries((key) => queryKeyStartsWith(key, ['public']));
+}
+
+function invalidateUserOrders() {
+  invalidateQueries(
+    (key) =>
+      Array.isArray(key) &&
+      key[0] === 'user' &&
+      (key[2] === 'orders' || key[2] === 'order')
+  );
+}
+
+async function afterSuccess(operation, invalidators) {
+  const result = await operation();
+  invalidators.forEach((invalidate) => invalidate());
+  return result;
+}
+
+function tagCacheResource(service, resource) {
+  if (typeof service.list === 'function') {
+    service.list.cacheResource = resource;
+  }
+  if (typeof service.get === 'function') {
+    service.get.cacheResource = resource;
+  }
+  return service;
+}
+
 /**
  * CRUD helper shared by the admin resources that follow the same REST shape.
  * Restore/force-delete routes only exist for soft-deletable resources.
  */
-function createResource(base, { restorable = true } = {}) {
-  return {
+function createResource(
+  base,
+  {
+    restorable = true,
+    cacheResource,
+    invalidators = [invalidateAdmin],
+  } = {}
+) {
+  const mutate = (operation) => afterSuccess(operation, invalidators);
+
+  const resource = {
     list(params = {}, { signal } = {}) {
       return api(`${base}${buildQuery(params)}`, { signal });
     },
@@ -42,187 +85,324 @@ function createResource(base, { restorable = true } = {}) {
       return api(`${base}/${id}`, { signal });
     },
     create(data) {
-      return request(base, { method: 'POST', body: data });
+      return mutate(() => request(base, { method: 'POST', body: data }));
     },
     update(id, data) {
-      return request(`${base}/${id}`, { method: 'PATCH', body: data });
+      return mutate(() =>
+        request(`${base}/${id}`, { method: 'PATCH', body: data })
+      );
     },
     delete(id) {
-      return request(`${base}/${id}`, { method: 'DELETE' });
+      return mutate(() => request(`${base}/${id}`, { method: 'DELETE' }));
     },
     ...(restorable
       ? {
           restore(id) {
-            return request(`${base}/${id}/restore`, { method: 'POST' });
+            return mutate(() =>
+              request(`${base}/${id}/restore`, { method: 'POST' })
+            );
           },
           forceDelete(id) {
-            return request(`${base}/${id}/force`, { method: 'DELETE' });
+            return mutate(() =>
+              request(`${base}/${id}/force`, { method: 'DELETE' })
+            );
           },
         }
       : {}),
   };
+
+  return tagCacheResource(resource, cacheResource);
 }
 
-const products = createResource('/admin/products');
+const catalogInvalidators = [invalidateAdmin, invalidatePublic];
+
+const products = createResource('/admin/products', {
+  cacheResource: 'products',
+  invalidators: catalogInvalidators,
+});
 
 export const adminProductService = {
   ...products,
   bulkActions(ids, action) {
-    return request('/admin/products/bulk-actions', {
-      method: 'POST',
-      body: { ids, action },
-    });
+    return afterSuccess(
+      () =>
+        request('/admin/products/bulk-actions', {
+          method: 'POST',
+          body: { ids, action },
+        }),
+      catalogInvalidators
+    );
   },
-  async uploadImages(productId, formData) {
-    await csrf();
-    return api(`/admin/products/${productId}/images`, {
-      method: 'POST',
-      body: formData,
-    });
+  uploadImages(productId, formData) {
+    return csrf()
+      .then(() =>
+        api(`/admin/products/${productId}/images`, {
+          method: 'POST',
+          body: formData,
+        })
+      )
+      .then((response) => {
+        catalogInvalidators.forEach((invalidate) => invalidate());
+        return response;
+      });
   },
-  async replaceImage(productId, imageId, formData) {
-    await csrf();
-    return api(`/admin/products/${productId}/images/${imageId}/replace`, {
-      method: 'POST',
-      body: formData,
-    });
+  replaceImage(productId, imageId, formData) {
+    return csrf()
+      .then(() =>
+        api(`/admin/products/${productId}/images/${imageId}/replace`, {
+          method: 'POST',
+          body: formData,
+        })
+      )
+      .then((response) => {
+        catalogInvalidators.forEach((invalidate) => invalidate());
+        return response;
+      });
   },
-  async updateImage(productId, imageId, data) {
-    await csrf();
-    return api(`/admin/products/${productId}/images/${imageId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    });
+  updateImage(productId, imageId, data) {
+    return csrf()
+      .then(() =>
+        api(`/admin/products/${productId}/images/${imageId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(data),
+        })
+      )
+      .then((response) => {
+        catalogInvalidators.forEach((invalidate) => invalidate());
+        return response;
+      });
   },
-  async deleteImage(productId, imageId) {
-    await csrf();
-    return api(`/admin/products/${productId}/images/${imageId}`, {
-      method: 'DELETE',
-    });
+  deleteImage(productId, imageId) {
+    return csrf()
+      .then(() =>
+        api(`/admin/products/${productId}/images/${imageId}`, {
+          method: 'DELETE',
+        })
+      )
+      .then((response) => {
+        catalogInvalidators.forEach((invalidate) => invalidate());
+        return response;
+      });
   },
 };
 
 export const adminCategoryService = {
-  ...createResource('/admin/categories'),
+  ...createResource('/admin/categories', {
+    cacheResource: 'categories',
+    invalidators: catalogInvalidators,
+  }),
   bulkActions(ids, action) {
-    return request('/admin/categories/bulk-actions', {
-      method: 'POST',
-      body: { ids, action },
-    });
+    return afterSuccess(
+      () =>
+        request('/admin/categories/bulk-actions', {
+          method: 'POST',
+          body: { ids, action },
+        }),
+      catalogInvalidators
+    );
   },
 };
 
 export const adminCollectionService = {
-  ...createResource('/admin/collections'),
+  ...createResource('/admin/collections', {
+    cacheResource: 'collections',
+    invalidators: catalogInvalidators,
+  }),
   bulkActions(ids, action) {
-    return request('/admin/collections/bulk-actions', {
-      method: 'POST',
-      body: { ids, action },
-    });
+    return afterSuccess(
+      () =>
+        request('/admin/collections/bulk-actions', {
+          method: 'POST',
+          body: { ids, action },
+        }),
+      catalogInvalidators
+    );
   },
 };
 
-export const adminCouponService = createResource('/admin/coupons');
+export const adminCouponService = createResource('/admin/coupons', {
+  cacheResource: 'coupons',
+  invalidators: [invalidateAdmin],
+});
 
-export const adminOfferService = createResource('/admin/offers');
+export const adminOfferService = createResource('/admin/offers', {
+  cacheResource: 'offers',
+  invalidators: catalogInvalidators,
+});
 
 export const adminReviewService = {
-  ...createResource('/admin/reviews'),
-  async moderate(reviewId, status) {
-    return request(`/admin/reviews/${reviewId}/status`, {
-      method: 'PATCH',
-      body: { status },
-    });
+  ...createResource('/admin/reviews', {
+    cacheResource: 'reviews',
+    invalidators: catalogInvalidators,
+  }),
+  moderate(reviewId, status) {
+    return afterSuccess(
+      () =>
+        request(`/admin/reviews/${reviewId}/status`, {
+          method: 'PATCH',
+          body: { status },
+        }),
+      catalogInvalidators
+    );
   },
 };
 
-export const adminOrderService = {
-  list(params = {}, { signal } = {}) {
-    return api(`/admin/orders${buildQuery(params)}`, { signal });
-  },
-  get(orderId, { signal } = {}) {
-    return api(`/admin/orders/${orderId}`, { signal });
-  },
-  updateStatus(orderId, status) {
-    return request(`/admin/orders/${orderId}/status`, {
-      method: 'PATCH',
-      body: { status },
-    });
-  },
-};
+const orderInvalidators = [
+  invalidateAdmin,
+  invalidateUserOrders,
+  invalidatePublic,
+];
 
-export const adminPaymentService = {
-  list(params = {}, { signal } = {}) {
-    return api(`/admin/payments${buildQuery(params)}`, { signal });
+export const adminOrderService = tagCacheResource(
+  {
+    list(params = {}, { signal } = {}) {
+      return api(`/admin/orders${buildQuery(params)}`, { signal });
+    },
+    get(orderId, { signal } = {}) {
+      return api(`/admin/orders/${orderId}`, { signal });
+    },
+    updateStatus(orderId, status) {
+      return afterSuccess(
+        () =>
+          request(`/admin/orders/${orderId}/status`, {
+            method: 'PATCH',
+            body: { status },
+          }),
+        orderInvalidators
+      );
+    },
   },
-  get(paymentId, { signal } = {}) {
-    return api(`/admin/payments/${paymentId}`, { signal });
-  },
-  refund(paymentId, amount) {
-    return request(`/admin/payments/${paymentId}/refund`, {
-      method: 'POST',
-      body: amount === undefined || amount === null || amount === '' ? {} : { amount },
-    });
-  },
-};
+  'orders'
+);
 
-export const adminInvoiceService = {
-  list(params = {}, { signal } = {}) {
-    return api(`/admin/invoices${buildQuery(params)}`, { signal });
+export const adminPaymentService = tagCacheResource(
+  {
+    list(params = {}, { signal } = {}) {
+      return api(`/admin/payments${buildQuery(params)}`, { signal });
+    },
+    get(paymentId, { signal } = {}) {
+      return api(`/admin/payments/${paymentId}`, { signal });
+    },
+    refund(paymentId, amount) {
+      return afterSuccess(
+        () =>
+          request(`/admin/payments/${paymentId}/refund`, {
+            method: 'POST',
+            body:
+              amount === undefined || amount === null || amount === ''
+                ? {}
+                : { amount },
+          }),
+        orderInvalidators
+      );
+    },
   },
-  get(invoiceId, { signal } = {}) {
-    return api(`/admin/invoices/${invoiceId}`, { signal });
+  'payments'
+);
+
+export const adminInvoiceService = tagCacheResource(
+  {
+    list(params = {}, { signal } = {}) {
+      return api(`/admin/invoices${buildQuery(params)}`, { signal });
+    },
+    get(invoiceId, { signal } = {}) {
+      return api(`/admin/invoices/${invoiceId}`, { signal });
+    },
+    restore(invoiceId) {
+      return afterSuccess(
+        () =>
+          request(`/admin/invoices/${invoiceId}/restore`, {
+            method: 'POST',
+          }),
+        orderInvalidators
+      );
+    },
   },
-  restore(invoiceId) {
-    return request(`/admin/invoices/${invoiceId}/restore`, { method: 'POST' });
-  },
-};
+  'invoices'
+);
 
 export const adminShippingMethodService = {
-  ...createResource('/admin/shipping-methods', { restorable: false }),
+  ...createResource('/admin/shipping-methods', {
+    restorable: false,
+    cacheResource: 'shipping-methods',
+    invalidators: catalogInvalidators,
+  }),
   setDefault(id) {
-    return request(`/admin/shipping-methods/${id}/default`, {
-      method: 'PATCH',
-    });
+    return afterSuccess(
+      () =>
+        request(`/admin/shipping-methods/${id}/default`, {
+          method: 'PATCH',
+        }),
+      catalogInvalidators
+    );
   },
 };
 
 export const adminUserService = {
-  ...createResource('/admin/users'),
+  ...createResource('/admin/users', {
+    cacheResource: 'users',
+    invalidators: [invalidateAdmin],
+  }),
   activate(userId) {
-    return request(`/admin/users/${userId}/activate`, { method: 'PATCH' });
+    return afterSuccess(
+      () =>
+        request(`/admin/users/${userId}/activate`, { method: 'PATCH' }),
+      [invalidateAdmin]
+    );
   },
   deactivate(userId) {
-    return request(`/admin/users/${userId}/deactivate`, { method: 'PATCH' });
+    return afterSuccess(
+      () =>
+        request(`/admin/users/${userId}/deactivate`, { method: 'PATCH' }),
+      [invalidateAdmin]
+    );
   },
 };
 
-export const adminInvitationService = {
-  list(params = {}, { signal } = {}) {
-    return api(`/admin/invitations${buildQuery(params)}`, { signal });
+export const adminInvitationService = tagCacheResource(
+  {
+    list(params = {}, { signal } = {}) {
+      return api(`/admin/invitations${buildQuery(params)}`, { signal });
+    },
+    get(invitationId, { signal } = {}) {
+      return api(`/admin/invitations/${invitationId}`, { signal });
+    },
+    create(data) {
+      return afterSuccess(
+        () => request('/admin/invitations', { method: 'POST', body: data }),
+        [invalidateAdmin]
+      );
+    },
+    approve(invitationId) {
+      return afterSuccess(
+        () =>
+          request(`/admin/invitations/${invitationId}/approve`, {
+            method: 'POST',
+          }),
+        [invalidateAdmin]
+      );
+    },
+    reject(invitationId) {
+      return afterSuccess(
+        () =>
+          request(`/admin/invitations/${invitationId}/reject`, {
+            method: 'POST',
+          }),
+        [invalidateAdmin]
+      );
+    },
+    revoke(invitationId) {
+      return afterSuccess(
+        () =>
+          request(`/admin/invitations/${invitationId}/revoke`, {
+            method: 'POST',
+          }),
+        [invalidateAdmin]
+      );
+    },
   },
-  get(invitationId, { signal } = {}) {
-    return api(`/admin/invitations/${invitationId}`, { signal });
-  },
-  create(data) {
-    return request('/admin/invitations', { method: 'POST', body: data });
-  },
-  approve(invitationId) {
-    return request(`/admin/invitations/${invitationId}/approve`, {
-      method: 'POST',
-    });
-  },
-  reject(invitationId) {
-    return request(`/admin/invitations/${invitationId}/reject`, {
-      method: 'POST',
-    });
-  },
-  revoke(invitationId) {
-    return request(`/admin/invitations/${invitationId}/revoke`, {
-      method: 'POST',
-    });
-  },
-};
+  'invitations'
+);
 
 export const adminPermissionOptions = [
   'products.view',

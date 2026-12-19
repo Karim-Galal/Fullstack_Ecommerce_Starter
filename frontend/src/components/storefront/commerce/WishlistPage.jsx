@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/ui/data-display/EmptyState';
 import { ProductCard } from '@/components/storefront/ProductCard';
 import { ProductGridSkeleton } from '@/components/ui/skeletons/ProductGridSkeleton';
 import { cartService } from '@/services/catalog';
+import { syncCartData } from '@/lib/cart-query';
 import { useAuthStore } from '@/stores/authStore';
 import { useCartStore } from '@/stores/cartStore';
 import { useWishlistStore } from '@/stores/wishlistStore';
@@ -21,6 +22,7 @@ export function WishlistPage() {
   const tNav = useTranslations('navigation');
 
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const setCart = useCartStore((state) => state.setCart);
   const items = useWishlistStore((state) => state.items);
   const toggleItem = useWishlistStore((state) => state.toggleItem);
@@ -33,6 +35,7 @@ export function WishlistPage() {
 
     try {
       const response = await cartService.add(product.id, 1);
+      syncCartData(userId, response);
       setCart(response);
     } catch (error) {
       setActionError(error.message || t('errorText'));

@@ -128,6 +128,7 @@ export function AdminCategoriesPage() {
   const tCommon = useTranslations('common');
   const { toast } = useToast();
   const hasPermission = useAuthStore((state) => state.hasPermission);
+  const currentUserId = useAuthStore((state) => state.user?.id ?? null);
   const canView = hasPermission('categories.view');
   const canCreate = hasPermission('categories.create');
   const canEdit = hasPermission('categories.update');
@@ -164,6 +165,7 @@ export function AdminCategoriesPage() {
   const { discardDraft } = useFormDraft({
     resource: 'categories',
     recordId: editing?.id ?? null,
+    userId: currentUserId,
     value: form,
     baseline,
     enabled: dialogOpen && !saving,
@@ -288,7 +290,7 @@ export function AdminCategoriesPage() {
   );
 
   const openCreate = () => {
-    const restored = readFormDraft('categories', null);
+    const restored = readFormDraft('categories', null, [], currentUserId);
 
     setEditing(null);
     setBaseline(emptyForm);
@@ -309,7 +311,12 @@ export function AdminCategoriesPage() {
       sort_order: String(category.sort_order ?? 0),
       is_active: Boolean(category.is_active),
     };
-    const restored = readFormDraft('categories', category.id);
+    const restored = readFormDraft(
+      'categories',
+      category.id,
+      [],
+      currentUserId
+    );
 
     setEditing(category);
     setBaseline(serverForm);

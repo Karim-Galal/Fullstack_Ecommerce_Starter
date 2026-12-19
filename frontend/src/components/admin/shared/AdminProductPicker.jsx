@@ -1,10 +1,21 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useLocale } from 'next-intl';
+import { useMemo, useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
 import { SearchInput } from '@/components/ui/forms/SearchInput';
+import { Button } from '@/components/ui/Button';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
+import { useQuery } from '@/hooks/useQuery';
+import { queryKeys } from '@/lib/query-keys';
 import { getProductName } from '@/lib/product';
 import { adminProductService } from '@/services/admin';
+import { useAuthStore } from '@/stores/authStore';
+
+const activeProductQuery = {
+  query: { is_active: 1 },
+  page: 1,
+  per_page: 100,
+};
 
 /**
  * Shared product assignment control used by coupons and offers.
@@ -20,25 +31,26 @@ export function AdminProductPicker({
   labels,
 }) {
   const locale = useLocale();
-  const [products, setProducts] = useState([]);
+  const tCommon = useTranslations('common');
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('loading');
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const {
+    data: response,
+    status,
+    isRefreshing,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.adminList(userId, 'products', activeProductQuery),
+    queryFn: ({ signal }) =>
+      adminProductService.list({ per_page: 100, is_active: 1 }, { signal }),
+    staleTime: 0,
+  });
 
-    adminProductService
-      .list({ per_page: 100, is_active: 1 }, { signal: controller.signal })
-      .then((response) => {
-        setProducts(response?.data || []);
-        setStatus('ready');
-      })
-      .catch((error) => {
-        if (error?.kind !== 'cancelled') setStatus('error');
-      });
-
-    return () => controller.abort();
-  }, []);
+  const products = useMemo(
+    () => (Array.isArray(response?.data) ? response.data : []),
+    [response],
+  );
 
   const mergedProducts = useMemo(() => {
     const map = new Map();
@@ -65,9 +77,16 @@ export function AdminProductPicker({
     <div className="rounded-xl border border-border p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-medium text-text-primary">{labels.title}</h3>
-        <span className="text-sm text-text-tertiary">
-          {labels.selected(selectedIds.length)}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {status === 'ready' && isRefreshing && (
+            <RefreshingIndicator
+              label={labels.refreshing || tCommon('refreshing')}
+            />
+          )}
+          <span className="text-sm text-text-tertiary">
+            {labels.selected(selectedIds.length)}
+          </span>
+        </div>
       </div>
       <p className="mt-1 text-sm text-text-secondary">{labels.hint}</p>
 
@@ -89,7 +108,12 @@ export function AdminProductPicker({
       )}
 
       {status === 'error' && (
-        <p className="mt-3 text-sm text-error">{labels.error}</p>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-error">{labels.error}</p>
+          <Button type="button" variant="outline" size="xs" onClick={refetch}>
+            {tCommon('retry')}
+          </Button>
+        </div>
       )}
 
       {status === 'ready' && (

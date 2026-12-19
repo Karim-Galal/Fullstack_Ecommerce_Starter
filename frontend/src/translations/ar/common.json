@@ -1,6 +1,7 @@
 {
   "appName": "LUMA SILVER",
   "loading": "جاري التحميل...",
+  "refreshing": "جاري التحديث...",
   "error": "حدث خطأ",
   "retry": "إعادة المحاولة",
   "save": "حفظ",

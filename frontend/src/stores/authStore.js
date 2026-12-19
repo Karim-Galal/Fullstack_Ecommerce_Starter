@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { authService } from '@/services/auth';
+import { clearPrivateCache } from '@/lib/query-cache';
 
 /**
  * Frontend admin eligibility.
@@ -26,12 +27,20 @@ export const useAuthStore = create(
       // idle | checking | authenticated | unauthenticated | error
       sessionStatus: 'idle',
 
-      setUser: (user) =>
+      setUser: (user) => {
+        const previousId = get().user?.id ?? null;
+        const nextId = user?.id ?? null;
+
         set({
           user,
           isAuthenticated: !!user,
           sessionStatus: user ? 'authenticated' : 'unauthenticated',
-        }),
+        });
+
+        if (!user || previousId !== nextId) {
+          clearPrivateCache();
+        }
+      },
 
       setLoading: (isLoading) => set({ isLoading }),
 
@@ -61,13 +70,18 @@ export const useAuthStore = create(
         try {
           const response = await authService.me();
           const user = response?.data ?? response;
+          const previousId = get().user?.id ?? null;
 
           set({
             user,
             isAuthenticated: true,
             sessionStatus: 'authenticated',
             error: null,
-        });
+          });
+
+          if (previousId !== (user?.id ?? null)) {
+            clearPrivateCache();
+          }
 
           return 'authenticated';
         } catch (error) {
@@ -77,6 +91,7 @@ export const useAuthStore = create(
               isAuthenticated: false,
               sessionStatus: 'unauthenticated',
             });
+            clearPrivateCache();
 
             return 'unauthenticated';
           }
@@ -100,6 +115,7 @@ export const useAuthStore = create(
           sessionStatus: 'unauthenticated',
           error: null,
         });
+        clearPrivateCache();
       },
 
       hasRole: (role) => {

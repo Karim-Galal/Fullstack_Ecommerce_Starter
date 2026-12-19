@@ -7,6 +7,8 @@ import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
+import { ProgressiveImage } from '@/components/ui/media/ProgressiveImage';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
 import {
   AdminPageHeader,
@@ -52,12 +54,17 @@ function ProductImagePreview({ image, altFallback }) {
   if (!url) return null;
 
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
+    <ProgressiveImage
       src={url}
       alt={image.alt || altFallback}
-      loading="lazy"
+      wrapperClassName="h-full w-full"
       className="h-full w-full object-cover"
+      fallback={
+        <span
+          aria-hidden="true"
+          className="block h-full w-full bg-surface-sunken"
+        />
+      }
     />
   );
 }
@@ -77,10 +84,12 @@ export function AdminProductDetail({ productId }) {
     [productId]
   );
 
-  const { data: product, status, error, refresh } = useAdminResource(
-    fetchProduct,
-    { enabled: canView }
-  );
+  const { data: product, status, error, refresh, isRefreshing } =
+    useAdminResource(fetchProduct, {
+      enabled: canView,
+      resource: 'products',
+      id: productId,
+    });
 
   if (!canView) {
     return (
@@ -489,6 +498,9 @@ export function AdminProductDetail({ productId }) {
         description={product.sku}
         actions={
           <div className="flex flex-wrap items-center gap-3">
+            {isRefreshing && (
+              <RefreshingIndicator label={tCommon('refreshing')} />
+            )}
             <Link
               href={`/${locale}/admin/products`}
               className="text-sm font-medium text-primary hover:underline"

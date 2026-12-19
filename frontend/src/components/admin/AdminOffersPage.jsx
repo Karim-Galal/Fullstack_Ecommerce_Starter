@@ -61,6 +61,7 @@ export function AdminOffersPage() {
   const tCommon = useTranslations('common');
   const { toast } = useToast();
   const hasPermission = useAuthStore((state) => state.hasPermission);
+  const currentUserId = useAuthStore((state) => state.user?.id ?? null);
   const canView = hasPermission('offers.view');
   const canCreate = hasPermission('offers.create');
   const canEdit = hasPermission('offers.update');
@@ -99,6 +100,7 @@ export function AdminOffersPage() {
   const { discardDraft } = useFormDraft({
     resource: 'offers',
     recordId: editing?.id ?? null,
+    userId: currentUserId,
     value: form,
     baseline,
     enabled: dialogOpen && !saving,
@@ -117,7 +119,7 @@ export function AdminOffersPage() {
   };
 
   const openCreate = () => {
-    const restored = readFormDraft('offers', null);
+    const restored = readFormDraft('offers', null, [], currentUserId);
 
     setEditing(null);
     setBaseline(emptyForm);
@@ -147,7 +149,7 @@ export function AdminOffersPage() {
       is_active: Boolean(offer.is_active),
       product_ids: (offer.products || []).map((product) => product.id),
     };
-    const restored = readFormDraft('offers', offer.id);
+    const restored = readFormDraft('offers', offer.id, [], currentUserId);
 
     setEditing(offer);
     setBaseline(serverForm);

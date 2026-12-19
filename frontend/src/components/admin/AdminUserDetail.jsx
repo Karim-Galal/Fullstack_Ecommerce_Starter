@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
 import {
   AdminPageHeader,
   AdminPermissionDenied,
@@ -58,9 +59,12 @@ export function AdminUserDetail({ userId }) {
     [userId]
   );
 
-  const { data: user, status, error, refresh } = useAdminResource(fetchUser, {
-    enabled: canView,
-  });
+  const { data: user, status, error, refresh, isRefreshing } =
+    useAdminResource(fetchUser, {
+      enabled: canView,
+      resource: 'users',
+      id: userId,
+    });
 
   if (!canView) {
     return (
@@ -453,12 +457,17 @@ export function AdminUserDetail({ userId }) {
         description={user.email}
         descriptionClassName="mt-0"
         actions={
-          <Link
-            href={`/${locale}/admin/users`}
-            className="text-sm font-medium text-primary hover:underline"
-          >
-            {t('userBackToUsers')}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {isRefreshing && (
+              <RefreshingIndicator label={tCommon('refreshing')} />
+            )}
+            <Link
+              href={`/${locale}/admin/users`}
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              {t('userBackToUsers')}
+            </Link>
+          </div>
         }
       />
 

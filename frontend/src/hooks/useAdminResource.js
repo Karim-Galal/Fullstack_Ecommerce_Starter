@@ -1,95 +1,94 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
+import { useQuery } from '@/hooks/useQuery';
+import { queryKeys } from '@/lib/query-keys';
+import { useAuthStore } from '@/stores/authStore';
 
-export function useAdminResource(fetchResource, { enabled = true } = {}) {
-  const [resourceState, setResourceState] = useState({
-    resource: fetchResource,
-    data: null,
-    status: 'loading',
-    error: null,
+function unwrapResource(response) {
+  if (
+    response &&
+    typeof response === 'object' &&
+    !Array.isArray(response) &&
+    Object.prototype.hasOwnProperty.call(response, 'data')
+  ) {
+    return response.data ?? null;
+  }
+
+  return response ?? null;
+}
+
+/**
+ * Detail resource state for admin pages backed by the shared query cache.
+ *
+ * Cached detail data stays visible while refreshing in the background, and
+ * mutations can update it with `setData` without dropping the cached response
+ * envelope. Keys are scoped by admin user and resource/id.
+ */
+export function useAdminResource(
+  fetchResource,
+  { enabled = true, resource, id, cacheKey } = {}
+) {
+  const userId = useAuthStore((state) => state.user?.id ?? null);
+
+  const resolvedCacheKey =
+    typeof cacheKey === 'function'
+      ? cacheKey({ userId, resource, id })
+      : cacheKey ||
+        queryKeys.adminDetail(
+          userId,
+          resource || fetchResource?.cacheResource || 'resource',
+          id ?? 'singleton'
+        );
+
+  const {
+    data: response,
+    status,
+    error,
+    isRefreshing,
+    refetch,
+    setData: setCachedData,
+  } = useQuery({
+    queryKey: resolvedCacheKey,
+    queryFn: ({ signal }) => fetchResource({ signal }),
+    enabled,
+    staleTime: 0,
   });
-  const [reloadToken, setReloadToken] = useState(0);
 
-  useEffect(() => {
-    if (!enabled) return undefined;
-
-    const controller = new AbortController();
-    let active = true;
-
-    fetchResource({ signal: controller.signal })
-      .then((response) => {
-        if (!active) return;
-
-        setResourceState({
-          resource: fetchResource,
-          data: response?.data ?? response,
-          status: 'ready',
-          error: null,
-        });
-      })
-      .catch((requestError) => {
-        if (!active || requestError?.kind === 'cancelled') return;
-
-        setResourceState({
-          resource: fetchResource,
-          data: null,
-          status: 'error',
-          error: requestError,
-        });
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [enabled, fetchResource, reloadToken]);
+  const data = unwrapResource(response);
 
   const setData = useCallback(
-    (nextData) => {
-      setResourceState((previous) => {
-        const currentData =
-          previous.resource === fetchResource ? previous.data : null;
+    (updater) => {
+      setCachedData((currentResponse) => {
+        const currentData = unwrapResource(currentResponse);
+        const nextData =
+          typeof updater === 'function' ? updater(currentData) : updater;
 
-        return {
-          resource: fetchResource,
-          data:
-            typeof nextData === 'function'
-              ? nextData(currentData)
-              : nextData,
-          status: 'ready',
-          error: null,
-        };
+        if (
+          currentResponse &&
+          typeof currentResponse === 'object' &&
+          !Array.isArray(currentResponse) &&
+          Object.prototype.hasOwnProperty.call(currentResponse, 'data')
+        ) {
+          return { ...currentResponse, data: nextData };
+        }
+
+        return { data: nextData };
       });
     },
-    [fetchResource]
+    [setCachedData]
   );
 
   const refresh = useCallback(() => {
-    setResourceState({
-      resource: fetchResource,
-      data: null,
-      status: 'loading',
-      error: null,
-    });
-
-    setReloadToken((token) => token + 1);
-  }, [fetchResource]);
-
-  const currentState =
-    resourceState.resource === fetchResource
-      ? resourceState
-      : {
-          data: null,
-          status: 'loading',
-          error: null,
-        };
+    return refetch();
+  }, [refetch]);
 
   return {
-    data: currentState.data,
+    data,
     setData,
-    status: currentState.status,
-    error: currentState.error,
+    status,
+    error,
     refresh,
+    isRefreshing,
   };
 }

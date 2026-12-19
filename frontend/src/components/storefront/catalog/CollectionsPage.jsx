@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
@@ -8,7 +8,12 @@ import { Breadcrumbs } from '@/components/ui/navigation/Breadcrumbs';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { Pagination } from '@/components/ui/navigation/Pagination';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
+import { CollectionGridSkeleton } from '@/components/ui/skeletons/CollectionGridSkeleton';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
+import { ProgressiveImage } from '@/components/ui/media/ProgressiveImage';
 import { Icon } from '@/components/icons';
+import { useQuery } from '@/hooks/useQuery';
+import { CATALOG_STALE_TIME, queryKeys } from '@/lib/query-keys';
 import { collectionService } from '@/services/catalog';
 import {
   getCollectionDescription,
@@ -16,65 +21,43 @@ import {
   getProductImage,
 } from '@/lib/product';
 
+const PAGE_SIZE = 12;
+
 export function CollectionsPage() {
   const locale = useLocale();
   const t = useTranslations('catalog');
   const tNav = useTranslations('navigation');
+  const tCommon = useTranslations('common');
 
-  const [collections, setCollections] = useState([]);
-  const [pagination, setPagination] = useState(null);
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState('loading');
-  const requestRef = useRef(null);
 
-  const loadCollections = useCallback(() => {
-    requestRef.current?.abort();
+  const {
+    data: response,
+    status,
+    isRefreshing,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.publicCollections({ page, per_page: PAGE_SIZE }),
+    queryFn: ({ signal }) =>
+      collectionService.list({ page, per_page: PAGE_SIZE }, { signal }),
+    staleTime: CATALOG_STALE_TIME,
+    keepPreviousData: true,
+  });
 
-    const controller = new AbortController();
-    requestRef.current = controller;
-
-    collectionService
-      .list({ page, per_page: 12 }, { signal: controller.signal })
-      .then((response) => {
-        if (controller.signal.aborted) return;
-
-        setCollections(Array.isArray(response?.data) ? response.data : []);
-        setPagination({
-          currentPage: Number(response?.current_page || 1),
-          lastPage: Number(response?.last_page || 1),
-        });
-        setStatus('ready');
-      })
-      .catch((error) => {
-        if (controller.signal.aborted || error?.kind === 'cancelled') return;
-
-        setCollections([]);
-        setPagination(null);
-        setStatus('error');
-      })
-      .finally(() => {
-        if (requestRef.current === controller) {
-          requestRef.current = null;
-        }
-      });
-  }, [page]);
-
-  useEffect(() => {
-    loadCollections();
-
-    return () => {
-      requestRef.current?.abort();
-      requestRef.current = null;
-    };
-  }, [loadCollections]);
+  const collections = Array.isArray(response?.data) ? response.data : [];
+  const pagination = response
+    ? {
+        currentPage: Number(response?.current_page || 1),
+        lastPage: Number(response?.last_page || 1),
+      }
+    : null;
 
   const handleRetry = () => {
-    setStatus('loading');
-    loadCollections();
+    refetch();
   };
 
   const handlePageChange = (nextPage) => {
-    setStatus('loading');
+    if (nextPage === page) return;
     setPage(nextPage);
   };
 
@@ -98,15 +81,16 @@ export function CollectionsPage() {
       />
 
       <div className="mt-10">
+        {isRefreshing && (
+          <div className="mb-4">
+            <RefreshingIndicator label={tCommon('refreshing')} />
+          </div>
+        )}
+
         {status === 'loading' && (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 6 }, (_, index) => (
-              <div
-                key={index}
-                className="aspect-[4/3] animate-pulse rounded-2xl border border-border bg-surface-sunken motion-reduce:animate-none"
-                aria-hidden="true"
-              />
-            ))}
+          <div role="status" aria-label={tCommon('loading')}>
+            <CollectionGridSkeleton count={6} />
+            <span className="sr-only">{tCommon('loading')}</span>
           </div>
         )}
 
@@ -149,7 +133,7 @@ export function CollectionsPage() {
                   : [];
                 const imageUrl = getProductImage(products[0], 'card');
                 const href = `/${locale}/collections/${encodeURIComponent(
-                  `${collection.slug}-${collection.id}`,
+                  `${collection.slug}-${collection.id}`
                 )}`;
 
                 return (
@@ -161,21 +145,20 @@ export function CollectionsPage() {
                       href={href}
                       className="block aspect-[4/3] overflow-hidden bg-surface-sunken"
                     >
-                      {imageUrl ? (
-                        <img
-                          src={imageUrl}
-                          alt={name}
-                          loading="lazy"
-                          className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <span className="flex h-full w-full items-center justify-center">
-                          <span
-                            aria-hidden="true"
-                            className="block size-16 rounded-full border-[7px] border-[#d3ccc0]"
-                          />
-                        </span>
-                      )}
+                      <ProgressiveImage
+                        src={imageUrl}
+                        alt={name}
+                        wrapperClassName="h-full w-full"
+                        className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                        fallback={
+                          <span className="flex h-full w-full items-center justify-center">
+                            <span
+                              aria-hidden="true"
+                              className="block size-16 rounded-full border-[7px] border-[#d3ccc0]"
+                            />
+                          </span>
+                        }
+                      />
                     </Link>
 
                     <div className="p-6">

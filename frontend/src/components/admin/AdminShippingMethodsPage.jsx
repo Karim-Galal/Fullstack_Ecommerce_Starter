@@ -54,6 +54,7 @@ export function AdminShippingMethodsPage() {
   const tCommon = useTranslations('common');
   const { toast } = useToast();
   const hasPermission = useAuthStore((state) => state.hasPermission);
+  const currentUserId = useAuthStore((state) => state.user?.id ?? null);
   const canView = hasPermission('shipping_methods.view');
   const canCreate = hasPermission('shipping_methods.create');
   const canEdit = hasPermission('shipping_methods.update');
@@ -92,6 +93,7 @@ export function AdminShippingMethodsPage() {
   const { discardDraft } = useFormDraft({
     resource: 'shipping-methods',
     recordId: editing?.id ?? null,
+    userId: currentUserId,
     value: form,
     baseline,
     enabled: dialogOpen && !saving,
@@ -110,7 +112,12 @@ export function AdminShippingMethodsPage() {
   };
 
   const openCreate = () => {
-    const restored = readFormDraft('shipping-methods', null);
+    const restored = readFormDraft(
+      'shipping-methods',
+      null,
+      [],
+      currentUserId
+    );
 
     setEditing(null);
     setBaseline(emptyForm);
@@ -129,7 +136,12 @@ export function AdminShippingMethodsPage() {
       is_active: Boolean(method.is_active),
       is_default: Boolean(method.is_default),
     };
-    const restored = readFormDraft('shipping-methods', method.id);
+    const restored = readFormDraft(
+      'shipping-methods',
+      method.id,
+      [],
+      currentUserId
+    );
 
     setEditing(method);
     setBaseline(serverForm);

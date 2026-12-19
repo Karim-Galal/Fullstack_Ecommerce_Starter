@@ -17,9 +17,18 @@ import { Pagination } from '@/components/ui/navigation/Pagination';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
 import { ProductCard } from '@/components/storefront/ProductCard';
 import { ProductGridSkeleton } from '@/components/ui/skeletons/ProductGridSkeleton';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
 import { Icon } from '@/components/icons';
 import { useToast } from '@/components/ui/feedback/ToastProvider';
+import { useQuery } from '@/hooks/useQuery';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { syncCartData } from '@/lib/cart-query';
+import {
+  CATALOG_STALE_TIME,
+  CATEGORIES_STALE_TIME,
+  categoriesPersistConfig,
+  queryKeys,
+} from '@/lib/query-keys';
 import {
   cartService,
   categoryService,
@@ -31,6 +40,7 @@ import {
   getCollectionName,
   getProductName,
 } from '@/lib/product';
+import { useAuthStore } from '@/stores/authStore';
 import { useCartStore } from '@/stores/cartStore';
 import { useWishlistStore } from '@/stores/wishlistStore';
 
@@ -96,6 +106,7 @@ export function CatalogPage() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const setCart = useCartStore((state) => state.setCart);
   const toggleWishlist = useWishlistStore((state) => state.toggleItem);
   const wishlistItems = useWishlistStore((state) => state.items);
@@ -106,12 +117,7 @@ export function CatalogPage() {
     [queryString],
   );
 
-  const [products, setProducts] = useState([]);
-  const [pagination, setPagination] = useState(null);
-  const [status, setStatus] = useState('loading');
   const [addingIds, setAddingIds] = useState([]);
-  const [categories, setCategories] = useState([]);
-  const [collections, setCollections] = useState([]);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState(() =>
     getDraftFilters(filters),
@@ -135,12 +141,9 @@ export function CatalogPage() {
     });
   };
   const mountedRef = useRef(false);
-  const productRequestRef = useRef(null);
   const addingRef = useRef(new Set());
   const previousOverflowRef = useRef('');
   const closeAndApplyRef = useRef(null);
-  
- 
 
   useEffect(() => {
     mountedRef.current = true;
@@ -150,80 +153,59 @@ export function CatalogPage() {
     };
   }, []);
 
+  const {
+    data: categoryResponse,
+    isRefreshing: categoriesRefreshing,
+  } = useQuery({
+    queryKey: queryKeys.publicCategories(locale),
+    queryFn: ({ signal }) => categoryService.list({ signal }),
+    staleTime: CATEGORIES_STALE_TIME,
+    persist: categoriesPersistConfig(locale),
+  });
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const {
+    data: collectionResponse,
+    isRefreshing: collectionsRefreshing,
+  } = useQuery({
+    queryKey: queryKeys.publicCollections({ per_page: 100 }),
+    queryFn: ({ signal }) =>
+      collectionService.list({ per_page: 100 }, { signal }),
+    staleTime: CATALOG_STALE_TIME,
+  });
 
-    Promise.all([
-      categoryService.list({ signal: controller.signal }),
-      collectionService.list(
-        { per_page: 100 },
-        { signal: controller.signal },
-      ),
-    ])
-      .then(([categoryResponse, collectionResponse]) => {
-        if (controller.signal.aborted) return;
+  const categories = Array.isArray(categoryResponse?.data)
+    ? categoryResponse.data
+    : [];
+  const collections = Array.isArray(collectionResponse?.data)
+    ? collectionResponse.data
+    : [];
 
-        setCategories(
-          Array.isArray(categoryResponse?.data) ? categoryResponse.data : [],
-        );
-        setCollections(
-          Array.isArray(collectionResponse?.data)
-            ? collectionResponse.data
-            : [],
-        );
-      })
-      .catch((error) => {
-        if (controller.signal.aborted || error?.kind === 'cancelled') return;
-        setCategories([]);
-        setCollections([]);
-      });
+  const productParams = { ...filters, per_page: 12 };
 
-    return () => {
-      controller.abort();
-    };
-  }, []);
+  const {
+    data: productResponse,
+    status,
+    isRefreshing: productsRefreshing,
+    refetch: refetchProducts,
+  } = useQuery({
+    queryKey: queryKeys.publicProducts(productParams),
+    queryFn: ({ signal }) => productService.list(productParams, { signal }),
+    staleTime: CATALOG_STALE_TIME,
+    keepPreviousData: true,
+  });
 
-  const loadProducts = useCallback(() => {
-    productRequestRef.current?.abort();
-
-    const controller = new AbortController();
-    productRequestRef.current = controller;
-
-    productService
-      .list({ ...filters, per_page: 12 }, { signal: controller.signal })
-      .then((response) => {
-        if (controller.signal.aborted) return;
-
-        setProducts(Array.isArray(response?.data) ? response.data : []);
-        setPagination({
-          currentPage: Number(response?.current_page || 1),
-          lastPage: Number(response?.last_page || 1),
-          total: Number(response?.total || 0),
-        });
-        setStatus('ready');
-      })
-      .catch((error) => {
-        if (controller.signal.aborted || error?.kind === 'cancelled') return;
-        setProducts([]);
-        setPagination(null);
-        setStatus('error');
-      })
-      .finally(() => {
-        if (productRequestRef.current === controller) {
-          productRequestRef.current = null;
-        }
-      });
-  }, [filters]);
-
-  useEffect(() => {
-    loadProducts();
-
-    return () => {
-      productRequestRef.current?.abort();
-      productRequestRef.current = null;
-    };
-  }, [loadProducts]);
+  const products = Array.isArray(productResponse?.data)
+    ? productResponse.data
+    : [];
+  const pagination = productResponse
+    ? {
+        currentPage: Number(productResponse?.current_page || 1),
+        lastPage: Number(productResponse?.last_page || 1),
+        total: Number(productResponse?.total || 0),
+      }
+    : null;
+  const isRefreshing =
+    productsRefreshing || categoriesRefreshing || collectionsRefreshing;
 
   useEffect(() => {
     if (!isFiltersOpen) return undefined;
@@ -245,30 +227,31 @@ export function CatalogPage() {
     };
   }, [isFiltersOpen]); // closeAndApply reads current state through the callback below.
 
-  const buildHref = (updates, baseFilters = filters) => {
-    const params = new URLSearchParams();
+  const navigate = useCallback(
+    (updates, baseFilters = filters) => {
+      const params = new URLSearchParams();
 
-    Object.entries({ ...baseFilters, ...updates }).forEach(([key, value]) => {
-      if (value === undefined || value === null || value === '') return;
-      params.set(key, String(value));
-    });
+      Object.entries({ ...baseFilters, ...updates }).forEach(([key, value]) => {
+        if (value === undefined || value === null || value === '') return;
+        params.set(key, String(value));
+      });
 
-    const query = params.toString();
-    return query ? `${pathname}?${query}` : pathname;
-  };
+      const query = params.toString();
+      const href = query ? `${pathname}?${query}` : pathname;
+      const currentHref = queryString ? `${pathname}?${queryString}` : pathname;
 
-  const navigate = (updates, baseFilters) => {
-    const href = buildHref(updates, baseFilters);
-    const currentHref = queryString ? `${pathname}?${queryString}` : pathname;
+      if (href === currentHref) return;
 
-    if (href === currentHref) return;
+      router.replace(href, { scroll: false });
+    },
+    [filters, pathname, queryString, router],
+  );
 
-    setStatus('loading');
-    router.replace(href, { scroll: false });
-  };
-
-  const resetToFirstPage = (updates, baseFilters) =>
-    navigate({ ...updates, page: undefined }, baseFilters);
+  const resetToFirstPage = useCallback(
+    (updates, baseFilters) =>
+      navigate({ ...updates, page: undefined }, baseFilters),
+    [navigate],
+  );
 
   const openFilters = () => {
     setDraftFilters(getDraftFilters(filters));
@@ -336,13 +319,11 @@ export function CatalogPage() {
 
     if (!queryString) return;
 
-    setStatus('loading');
     router.replace(pathname, { scroll: false });
   };
 
   const handleRetry = () => {
-    setStatus('loading');
-    loadProducts();
+    refetchProducts();
   };
 
   const handleAddToCart = async (product) => {
@@ -356,6 +337,7 @@ export function CatalogPage() {
 
       if (!mountedRef.current) return;
 
+      syncCartData(userId, response);
       setCart(response);
       toast({
         variant: 'success',
@@ -489,11 +471,16 @@ export function CatalogPage() {
         </div>
 
         <div className="mt-4 flex items-center justify-between gap-3 border-b border-border pb-4">
-          <p className="text-sm text-text-secondary" aria-live="polite">
-            {status === 'ready'
-              ? t('results', { count: pagination?.total ?? products.length })
-              : t('loading')}
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-text-secondary" aria-live="polite">
+              {status === 'ready'
+                ? t('results', { count: pagination?.total ?? products.length })
+                : t('loading')}
+            </p>
+            {isRefreshing && status === 'ready' && (
+              <RefreshingIndicator label={tCommon('refreshing')} />
+            )}
+          </div>
           {filters.search && (
             <button
               type="button"

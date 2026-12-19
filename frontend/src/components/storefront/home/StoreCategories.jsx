@@ -1,14 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
 import { Icon } from '@/components/icons';
-import { categoryService } from '@/services/catalog';
+import { useQuery } from '@/hooks/useQuery';
 import { getApiErrorMessage } from '@/lib/api-error';
 import { getCategoryName } from '@/lib/product';
+import {
+  CATEGORIES_STALE_TIME,
+  categoriesPersistConfig,
+  queryKeys,
+} from '@/lib/query-keys';
+import { categoryService } from '@/services/catalog';
 
 const MAX_CATEGORIES = 6;
 
@@ -17,112 +23,23 @@ export function StoreCategories() {
   const t = useTranslations('home');
   const tCommon = useTranslations('common');
 
-  const [categories, setCategories] = useState([]);
-  const [status, setStatus] = useState('loading');
-  const [loadError, setLoadError] = useState(null);
+  const {
+    data: response,
+    status,
+    error: loadError,
+    isRefreshing,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.publicCategories(locale),
+    queryFn: ({ signal }) => categoryService.list({ signal }),
+    staleTime: CATEGORIES_STALE_TIME,
+    persist: categoriesPersistConfig(locale),
+  });
 
-  const mountedRef = useRef(false);
-  const requestIdRef = useRef(0);
-  const requestControllerRef = useRef(null);
-
-  const fetchCategories = useCallback(async () => {
-    requestControllerRef.current?.abort();
-
-    const controller = new AbortController();
-    requestControllerRef.current = controller;
-    const requestId = ++requestIdRef.current;
-
-    try {
-      const response = await categoryService.list({
-        signal: controller.signal,
-      });
-
-      if (
-        !mountedRef.current ||
-        controller.signal.aborted ||
-        requestId !== requestIdRef.current
-      ) {
-        return;
-      }
-
-      setCategories(
-        Array.isArray(response?.data) ? response.data : [],
-      );
-      setStatus('ready');
-    } catch (error) {
-      if (
-        !mountedRef.current ||
-        controller.signal.aborted ||
-        error?.kind === 'cancelled' ||
-        requestId !== requestIdRef.current
-      ) {
-        return;
-      }
-
-      setCategories([]);
-      setLoadError(error);
-      setStatus('error');
-    } finally {
-      if (requestControllerRef.current === controller) {
-        requestControllerRef.current = null;
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    requestControllerRef.current?.abort();
-
-    const controller = new AbortController();
-    requestControllerRef.current = controller;
-    const requestId = ++requestIdRef.current;
-
-    categoryService
-      .list({ signal: controller.signal })
-      .then((response) => {
-        if (
-          !mountedRef.current ||
-          controller.signal.aborted ||
-          requestId !== requestIdRef.current
-        ) {
-          return;
-        }
-
-        setCategories(Array.isArray(response?.data) ? response.data : []);
-        setStatus('ready');
-      })
-      .catch((error) => {
-        if (
-          !mountedRef.current ||
-          controller.signal.aborted ||
-          error?.kind === 'cancelled' ||
-          requestId !== requestIdRef.current
-        ) {
-          return;
-        }
-
-        setCategories([]);
-        setLoadError(error);
-        setStatus('error');
-      })
-      .finally(() => {
-        if (requestControllerRef.current === controller) {
-          requestControllerRef.current = null;
-        }
-      });
-
-    return () => {
-      mountedRef.current = false;
-      requestIdRef.current += 1;
-      requestControllerRef.current?.abort();
-      requestControllerRef.current = null;
-    };
-  }, []);
+  const categories = Array.isArray(response?.data) ? response.data : [];
 
   const handleRetry = () => {
-    setStatus('loading');
-    setLoadError(null);
-    fetchCategories();
+    refetch();
   };
 
   const visibleCategories = categories
@@ -130,18 +47,11 @@ export function StoreCategories() {
     .slice(0, MAX_CATEGORIES);
 
   const loadErrorMessage = loadError
-    ? getApiErrorMessage(
-        loadError,
-        tCommon,
-        t('categories.errorText'),
-      )
+    ? getApiErrorMessage(loadError, tCommon, t('categories.errorText'))
     : t('categories.errorText');
 
   return (
-    <section
-      id="categories"
-      className="border-b border-border bg-surface"
-    >
+    <section id="categories" className="border-b border-border bg-surface">
       <div className="shell py-16 sm:py-20">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
           <SectionHeading
@@ -151,18 +61,23 @@ export function StoreCategories() {
             className="max-w-lg"
           />
 
-          <Link
-            href={`/${locale}/categories`}
-            className="inline-flex w-fit items-center gap-2 text-sm font-medium text-text-primary transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
-          >
-            {t('categories.viewAll')}
-            <Icon
-              name="arrowRight"
-              size="sm"
-              className="rtl:rotate-180"
-              aria-hidden="true"
-            />
-          </Link>
+          <div className="flex flex-wrap items-center gap-4">
+            {isRefreshing && (
+              <RefreshingIndicator label={tCommon('refreshing')} />
+            )}
+            <Link
+              href={`/${locale}/categories`}
+              className="inline-flex w-fit items-center gap-2 text-sm font-medium text-text-primary transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            >
+              {t('categories.viewAll')}
+              <Icon
+                name="arrowRight"
+                size="sm"
+                className="rtl:rotate-180"
+                aria-hidden="true"
+              />
+            </Link>
+          </div>
         </div>
 
         {status === 'loading' && (
@@ -172,25 +87,15 @@ export function StoreCategories() {
             className="mt-8 flex flex-wrap gap-3"
           >
             {Array.from({ length: 6 }, (_, index) => (
-              <Skeleton
-                key={index}
-                className="h-11 w-28 rounded-full"
-              />
+              <Skeleton key={index} className="h-11 w-28 rounded-full" />
             ))}
-            <span className="sr-only">
-              {t('categories.loading')}
-            </span>
+            <span className="sr-only">{t('categories.loading')}</span>
           </div>
         )}
 
         {status === 'error' && (
-          <div
-            role="alert"
-            className="mt-8"
-          >
-            <p className="text-sm text-text-secondary">
-              {loadErrorMessage}
-            </p>
+          <div role="alert" className="mt-8">
+            <p className="text-sm text-text-secondary">{loadErrorMessage}</p>
 
             <button
               type="button"

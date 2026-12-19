@@ -4,6 +4,7 @@ import { useId } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Icon } from '@/components/icons';
+import { ProgressiveImage } from '@/components/ui/media/ProgressiveImage';
 import { storeConfig } from '@/config/store';
 import {
   formatProductPrice,
@@ -75,6 +76,32 @@ function getOfferText(offer, tProduct, locale, currency) {
   }
 
   return null;
+}
+
+function ImageFallback({ imageAlt }) {
+  return (
+    <div
+      className="relative flex h-full w-full flex-col items-center justify-center gap-4 overflow-hidden text-text-tertiary"
+      role="img"
+      aria-label={imageAlt}
+    >
+      <span
+        aria-hidden="true"
+        className="absolute size-36 rounded-full border border-border/70 sm:size-44"
+      />
+      <span
+        aria-hidden="true"
+        className="absolute size-24 rounded-full border border-border-strong/60 sm:size-32"
+      />
+      <span
+        aria-hidden="true"
+        className="size-12 rounded-full border border-border-strong bg-surface/50 shadow-inner"
+      />
+      <span className="relative text-[0.55rem] font-medium uppercase tracking-[0.25em]">
+        {storeConfig.name}
+      </span>
+    </div>
+  );
 }
 
 export const ProductCard = ({
@@ -152,34 +179,17 @@ export const ProductCard = ({
           className="relative block aspect-[4/3] overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-primary"
         >
           {imageUrl ? (
-            <img
+            <ProgressiveImage
               src={imageUrl}
               alt={imageAlt}
-              loading="lazy"
-              decoding="async"
+              wrapperClassName="h-full w-full"
               className="h-full w-full object-contain p-3 transition-transform duration-500 ease-out group-hover/product:scale-[1.025] sm:p-4 motion-reduce:transform-none motion-reduce:transition-none"
+              fallback={
+                <ImageFallback imageAlt={imageAlt} />
+              }
             />
           ) : (
-            <div
-              className="relative flex h-full w-full flex-col items-center justify-center gap-4 overflow-hidden text-text-tertiary"
-              aria-label={imageAlt}
-            >
-              <span
-                aria-hidden="true"
-                className="absolute size-36 rounded-full border border-border/70 sm:size-44"
-              />
-              <span
-                aria-hidden="true"
-                className="absolute size-24 rounded-full border border-border-strong/60 sm:size-32"
-              />
-              <span
-                aria-hidden="true"
-                className="size-12 rounded-full border border-border-strong bg-surface/50 shadow-inner"
-              />
-              <span className="relative text-[0.55rem] font-medium uppercase tracking-[0.25em]">
-                {storeConfig.name}
-              </span>
-            </div>
+            <ImageFallback imageAlt={imageAlt} />
           )}
         </Link>
 

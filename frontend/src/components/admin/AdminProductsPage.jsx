@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/Input';
 import { IconButton } from '@/components/ui/actions/IconButton';
 import { SearchInput } from '@/components/ui/forms/SearchInput';
 import { ConfirmDialog } from '@/components/ui/overlays/ConfirmDialog';
+import { ProgressiveImage } from '@/components/ui/media/ProgressiveImage';
 import { useToast } from '@/components/ui/feedback/ToastProvider';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
 import {
@@ -328,16 +329,14 @@ export function AdminProductsPage() {
         return (
           <div className="flex items-center gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface-sunken text-text-tertiary">
-              {image ? (
-                <img
-                  src={image}
-                  alt=""
-                  loading="lazy"
-                  className="size-full object-cover"
-                />
-              ) : (
-                <Icon name="image" size="sm" />
-              )}
+              <ProgressiveImage
+                src={image}
+                alt=""
+                wrapperClassName="size-full"
+                className="size-full object-cover"
+                loading="lazy"
+                fallback={<Icon name="image" size="sm" />}
+              />
             </span>
             <span className="min-w-0">
               <span className="block truncate font-medium text-text-primary">
@@ -444,18 +443,18 @@ export function AdminProductsPage() {
     return (
       <div className="flex gap-3">
         <div className="size-16 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-sunken sm:size-20">
-          {image ? (
-            <img
-              src={image}
-              alt=""
-              loading="lazy"
-              className="size-full object-cover"
-            />
-          ) : (
-            <span className="flex size-full items-center justify-center text-text-tertiary">
-              <Icon name="image" size="md" />
-            </span>
-          )}
+          <ProgressiveImage
+            src={image}
+            alt=""
+            wrapperClassName="size-full"
+            className="size-full object-cover"
+            loading="lazy"
+            fallback={
+              <span className="flex size-full items-center justify-center text-text-tertiary">
+                <Icon name="image" size="md" />
+              </span>
+            }
+          />
         </div>
 
         <div className="min-w-0 flex-1">

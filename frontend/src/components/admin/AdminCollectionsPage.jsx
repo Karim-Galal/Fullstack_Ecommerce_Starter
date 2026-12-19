@@ -80,6 +80,7 @@ export function AdminCollectionsPage() {
   const tCommon = useTranslations('common');
   const { toast } = useToast();
   const hasPermission = useAuthStore((state) => state.hasPermission);
+  const currentUserId = useAuthStore((state) => state.user?.id ?? null);
   const canView = hasPermission('collections.view');
   const canCreate = hasPermission('collections.create');
   const canEdit = hasPermission('collections.update');
@@ -142,6 +143,7 @@ export function AdminCollectionsPage() {
   const { discardDraft } = useFormDraft({
     resource: 'collections',
     recordId: editing?.id ?? null,
+    userId: currentUserId,
     value: form,
     baseline,
     enabled: dialogOpen && !saving,
@@ -177,7 +179,7 @@ export function AdminCollectionsPage() {
   };
 
   const openCreate = () => {
-    const restored = readFormDraft('collections', null);
+    const restored = readFormDraft('collections', null, [], currentUserId);
 
     setEditing(null);
     setBaseline(emptyForm);
@@ -201,7 +203,12 @@ export function AdminCollectionsPage() {
       is_active: Boolean(collection.is_active),
       product_ids: (collection.products || []).map((product) => product.id),
     };
-    const restored = readFormDraft('collections', collection.id);
+    const restored = readFormDraft(
+      'collections',
+      collection.id,
+      [],
+      currentUserId
+    );
 
     setEditing(collection);
     setBaseline(serverForm);

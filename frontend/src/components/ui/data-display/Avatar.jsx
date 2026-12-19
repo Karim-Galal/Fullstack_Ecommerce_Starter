@@ -1,6 +1,7 @@
 'use client';
 
-import { forwardRef, useState } from 'react';
+import { forwardRef } from 'react';
+import { ProgressiveImage } from '@/components/ui/media/ProgressiveImage';
 
 const sizeStyles = {
   xs: 'h-6 w-6 text-xs',
@@ -52,10 +53,17 @@ export const Avatar = forwardRef(function Avatar(
   },
   ref
 ) {
-  const [failed, setFailed] = useState(false);
-  const showImage = Boolean(src) && !failed;
   const initials = getInitials(name);
   const radius = rounded === 'full' ? 'rounded-full' : 'rounded-lg';
+  const fallback = (
+    <span
+      role="img"
+      aria-label={name || undefined}
+      className={fallbackClassName}
+    >
+      {initials}
+    </span>
+  );
 
   return (
     <span
@@ -63,21 +71,16 @@ export const Avatar = forwardRef(function Avatar(
       className={`relative inline-flex flex-shrink-0 items-center justify-center overflow-hidden bg-primary/10 font-medium text-primary ${radius} ${sizeStyles[size]} ${className}`}
       {...props}
     >
-      {showImage ? (
-        <img
+      {src ? (
+        <ProgressiveImage
           src={src}
           alt={alt || name}
-          onError={() => setFailed(true)}
+          wrapperClassName="size-full"
           className={`h-full w-full object-cover ${imgClassName}`}
+          fallback={fallback}
         />
       ) : (
-        <span
-          role="img"
-          aria-label={name || undefined}
-          className={fallbackClassName}
-        >
-          {initials}
-        </span>
+        fallback
       )}
       {status && (
         <span

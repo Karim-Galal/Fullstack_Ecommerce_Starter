@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Icon } from '@/components/icons';
 import { SectionHeading } from '@/components/ui/SectionHeading';
+import { ProgressiveImage } from '@/components/ui/media/ProgressiveImage';
 import { storeConfig } from '@/config/store';
 
 export function CraftStory() {
@@ -39,13 +40,14 @@ export function CraftStory() {
 
         <div className="relative mx-auto w-full max-w-md lg:order-1">
           <div className="overflow-hidden rounded-[1.75rem] border border-border bg-surface shadow-sm">
-            <img
+            <ProgressiveImage
               src="/images/craft-silver.svg"
               alt={t('craft.imageAlt')}
               width="900"
               height="1100"
               loading="lazy"
-              className="aspect-[4/5] w-full object-cover"
+              wrapperClassName="aspect-[4/5] w-full"
+              className="size-full object-cover"
             />
           </div>
 

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { normalizeCartResponse } from '@/lib/cart-query';
 
 function calculateCart(items = []) {
   return {
@@ -29,7 +30,7 @@ export const useCartStore = create(
       error: null,
 
       setCart: (response) => {
-        const cart = response?.cart ?? response ?? null;
+        const cart = normalizeCartResponse(response);
         const items = Array.isArray(cart?.items) ? cart.items : [];
 
         set({

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { Alert } from '@/components/ui/Alert';
@@ -10,10 +10,19 @@ import { Card } from '@/components/ui/Card';
 import { Checkbox, Input } from '@/components/ui/Input';
 import { ConfirmDialog } from '@/components/ui/overlays/ConfirmDialog';
 import { Dialog } from '@/components/ui/overlays/Dialog';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
 import { useToast } from '@/components/ui/feedback/ToastProvider';
+import { ListSkeleton } from '@/components/ui/skeletons';
 import { Icon } from '@/components/icons';
+import { useQuery } from '@/hooks/useQuery';
+import {
+  clearFormDraft,
+  readFormDraft,
+  useFormDraft,
+} from '@/hooks/useFormDraft';
 import { accountService } from '@/services/account';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { queryKeys } from '@/lib/query-keys';
 import { useAuthStore } from '@/stores/authStore';
 import { useUnsavedChangesWarning } from '@/hooks/useUnsavedChanges';
 
@@ -89,6 +98,7 @@ export function AccountSettings({
   const { toast } = useToast();
 
   const user = useAuthStore((state) => state.user);
+  const userId = user?.id ?? null;
   const setUser = useAuthStore((state) => state.setUser);
   const restoreSession = useAuthStore((state) => state.restoreSession);
 
@@ -109,9 +119,6 @@ export function AccountSettings({
   const [passwordError, setPasswordError] = useState(null);
   const [passwordFieldErrors, setPasswordFieldErrors] = useState({});
 
-  const [tokens, setTokens] = useState([]);
-  const [tokensStatus, setTokensStatus] = useState('loading');
-  const [tokensError, setTokensError] = useState(null);
   const [tokenToRevoke, setTokenToRevoke] = useState(null);
   const [revokingToken, setRevokingToken] = useState(false);
   const [revokeOthersOpen, setRevokeOthersOpen] = useState(false);
@@ -122,32 +129,86 @@ export function AccountSettings({
   const [deleteErrors, setDeleteErrors] = useState({});
   const [deleteError, setDeleteError] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [draftsRestoredFor, setDraftsRestoredFor] = useState(null);
 
   const handledNotice = useRef(false);
 
-  const loadTokens = useCallback(async () => {
-    setTokensStatus('loading');
-    setTokensError(null);
+  const {
+    data: tokensResponse,
+    status: tokensStatus,
+    error: tokensError,
+    isRefreshing: tokensRefreshing,
+    refetch: refetchTokens,
+    setData: setTokensData,
+  } = useQuery({
+    queryKey: queryKeys.tokens(userId),
+    queryFn: () => accountService.listTokens(),
+    enabled: Boolean(userId),
+    staleTime: 0,
+  });
 
-    try {
-      const response = await accountService.listTokens();
-      setTokens(Array.isArray(response) ? response : response?.data || []);
-      setTokensStatus('ready');
-    } catch (error) {
-      setTokensError(error);
-      setTokensStatus('error');
-    }
-  }, []);
+  const tokens = Array.isArray(tokensResponse)
+    ? tokensResponse
+    : Array.isArray(tokensResponse?.data)
+      ? tokensResponse.data
+      : [];
 
+  // Restore non-sensitive profile/email drafts once per user before enabling
+  // draft writes, so empty initial state never clears a stored draft.
   useEffect(() => {
-    // Defer the load out of the effect body so the initial state update does
-    // not cascade synchronously during mount.
+    if (!userId || draftsRestoredFor === userId) return undefined;
+
     const timer = window.setTimeout(() => {
-      void loadTokens();
+      const profileDraft = readFormDraft('account-profile', null, [], userId);
+      const emailDraft = readFormDraft('account-email', null, [], userId);
+
+      setProfileName(
+        typeof profileDraft?.name === 'string'
+          ? profileDraft.name
+          : user?.name || '',
+      );
+      setEmailForm({
+        ...emptyEmailForm,
+        email: typeof emailDraft?.email === 'string' ? emailDraft.email : '',
+      });
+      setDraftsRestoredFor(userId);
     }, 0);
 
     return () => window.clearTimeout(timer);
-  }, [loadTokens]);
+  }, [userId, user?.name, draftsRestoredFor]);
+
+  const profileDraftBaseline = useMemo(
+    () => ({ name: user?.name || '' }),
+    [user?.name],
+  );
+  const profileDraftValue = useMemo(
+    () => ({ name: profileName }),
+    [profileName],
+  );
+  const emailDraftBaseline = useMemo(() => ({ email: '' }), []);
+  const emailDraftValue = useMemo(
+    () => ({ email: emailForm.email }),
+    [emailForm.email],
+  );
+  const draftsReady = Boolean(userId) && draftsRestoredFor === userId;
+
+  useFormDraft({
+    resource: 'account-profile',
+    recordId: null,
+    userId,
+    value: profileDraftValue,
+    baseline: profileDraftBaseline,
+    enabled: draftsReady,
+  });
+
+  useFormDraft({
+    resource: 'account-email',
+    recordId: null,
+    userId,
+    value: emailDraftValue,
+    baseline: emailDraftBaseline,
+    enabled: draftsReady,
+  });
 
   // The signed verification link redirects back here. Show the outcome once,
   // refresh the persisted user, and remove the query flag from the URL.
@@ -369,7 +430,7 @@ export function AccountSettings({
       if (response?.user) setUser(response.user);
 
       setPasswordForm(emptyPasswordForm);
-      await loadTokens();
+      await refetchTokens();
       toast({
         variant: 'success',
         description: response?.message || t('passwordSaved'),
@@ -396,10 +457,22 @@ export function AccountSettings({
 
     try {
       const response = await accountService.revokeToken(tokenToRevoke.id);
+      const revokedId = tokenToRevoke.id;
 
-      setTokens((current) =>
-        current.filter((token) => token.id !== tokenToRevoke.id)
-      );
+      setTokensData((current) => {
+        const currentTokens = Array.isArray(current)
+          ? current
+          : Array.isArray(current?.data)
+            ? current.data
+            : [];
+        const nextTokens = currentTokens.filter(
+          (token) => token.id !== revokedId,
+        );
+
+        return Array.isArray(current)
+          ? nextTokens
+          : { ...(current && typeof current === 'object' ? current : {}), data: nextTokens };
+      });
       setTokenToRevoke(null);
       toast({
         variant: 'success',
@@ -423,7 +496,7 @@ export function AccountSettings({
     try {
       const response = await accountService.revokeOtherTokens();
 
-      await loadTokens();
+      await refetchTokens();
       setRevokeOthersOpen(false);
       toast({
         variant: 'success',
@@ -491,6 +564,8 @@ export function AccountSettings({
 
       const response = await accountService.deleteAccount(payload);
 
+      clearFormDraft('account-profile', null, userId);
+      clearFormDraft('account-email', null, userId);
       toast({
         variant: 'success',
         description: response?.message || t('accountDeleted'),
@@ -777,10 +852,17 @@ export function AccountSettings({
         headingLevel={cardHeadingLevel}
       >
         <div className="space-y-4">
+          {tokensRefreshing && tokensStatus === 'ready' && (
+            <div className="flex justify-end">
+              <RefreshingIndicator label={tCommon('refreshing')} />
+            </div>
+          )}
+
           {tokensStatus === 'loading' && (
-            <p role="status" className="text-sm text-text-secondary">
-              {t('tokensLoading')}
-            </p>
+            <div role="status" aria-label={t('tokensLoading')}>
+              <ListSkeleton items={3} lines={2} avatar={false} />
+              <span className="sr-only">{t('tokensLoading')}</span>
+            </div>
           )}
 
           {tokensStatus === 'error' && (
@@ -789,7 +871,7 @@ export function AccountSettings({
               title={t('tokensLoadError')}
               description={getApiErrorMessage(tokensError, tCommon)}
             >
-              <Button variant="outline" size="sm" onClick={loadTokens}>
+              <Button variant="outline" size="sm" onClick={refetchTokens}>
                 {tCommon('retry')}
               </Button>
             </Alert>

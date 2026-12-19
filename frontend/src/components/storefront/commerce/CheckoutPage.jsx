@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Alert } from '@/components/ui/Alert';
@@ -11,7 +11,15 @@ import { Breadcrumbs } from '@/components/ui/navigation/Breadcrumbs';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
 import { PageSkeleton } from '@/components/ui/skeletons/PageSkeleton';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
 import { Icon } from '@/components/icons';
+import { useQuery } from '@/hooks/useQuery';
+import {
+  cartItemsFromResponse,
+  cartSubtotalFromResponse,
+  syncCartData,
+} from '@/lib/cart-query';
+import { queryKeys } from '@/lib/query-keys';
 import { cartService } from '@/services/catalog';
 import { checkoutService } from '@/services/checkout';
 import { addressService } from '@/services/customer';
@@ -34,36 +42,73 @@ export function CheckoutPage() {
   const locale = useLocale();
   const t = useTranslations('checkout');
   const tNav = useTranslations('navigation');
+  const tCommon = useTranslations('common');
 
   const user = useAuthStore((state) => state.user);
+  const userId = user?.id ?? null;
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const setCart = useCartStore((state) => state.setCart);
   const clearCart = useCartStore((state) => state.clearCart);
-  const items = useCartStore((state) => state.items);
-  const subtotal = useCartStore((state) => state.subtotal);
+  const storeItems = useCartStore((state) => state.items);
+  const storeSubtotal = useCartStore((state) => state.subtotal);
   const userName = user?.name || '';
 
   const mounted = useIsMounted();
-  const [status, setStatus] = useState('loading');
   const [address, setAddress] = useState(emptyAddress);
   const [gateway, setGateway] = useState('stripe');
   const [couponCode, setCouponCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  const addressInitializedForRef = useRef(null);
 
-  const prepareCheckout = useCallback(
-    () =>
-      Promise.all([
-        cartService.get(),
-        addressService.list().catch(() => ({ data: [] })),
-      ]),
-    [],
-  );
+  const checkoutEnabled = mounted && isAuthenticated;
 
-  const applyCheckoutData = useCallback(
-    ([cartResponse, addressResponse]) => {
+  const {
+    data: cartResponse,
+    status: cartStatus,
+    isRefreshing: cartRefreshing,
+    refetch: refetchCart,
+  } = useQuery({
+    queryKey: queryKeys.cart(userId),
+    queryFn: ({ signal }) => cartService.get({ signal }),
+    enabled: checkoutEnabled,
+    staleTime: 0,
+  });
+
+  const {
+    data: addressResponse,
+    status: addressStatus,
+    isRefreshing: addressesRefreshing,
+    refetch: refetchAddresses,
+  } = useQuery({
+    queryKey: queryKeys.addresses(userId),
+    queryFn: ({ signal }) => addressService.list({ signal }),
+    enabled: checkoutEnabled,
+    staleTime: 0,
+  });
+
+  useEffect(() => {
+    if (cartStatus === 'ready' && cartResponse != null) {
       setCart(cartResponse);
+    }
+  }, [cartResponse, cartStatus, setCart]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      addressInitializedForRef.current = null;
+      return undefined;
+    }
+
+    if (!checkoutEnabled || !userId) return undefined;
+    if (cartStatus !== 'ready') return undefined;
+    if (addressStatus === 'loading') return undefined;
+    if (addressInitializedForRef.current === userId) return undefined;
+
+    const timer = window.setTimeout(() => {
+      if (addressInitializedForRef.current === userId) return;
+
+      addressInitializedForRef.current = userId;
 
       const addresses = Array.isArray(addressResponse?.data)
         ? addressResponse.data
@@ -87,35 +132,40 @@ export function CheckoutPage() {
           name: current.name || userName,
         }));
       }
+    }, 0);
 
-      setStatus('ready');
-    },
-    [setCart, userName],
-  );
+    return () => window.clearTimeout(timer);
+  }, [
+    isAuthenticated,
+    checkoutEnabled,
+    userId,
+    cartStatus,
+    addressStatus,
+    addressResponse,
+    userName,
+  ]);
 
-  useEffect(() => {
-    if (!mounted || !isAuthenticated) return;
+  const items =
+    cartResponse != null ? cartItemsFromResponse(cartResponse) : storeItems;
+  const subtotal =
+    cartResponse != null
+      ? cartSubtotalFromResponse(cartResponse)
+      : storeSubtotal;
 
-    let cancelled = false;
+  let status = 'loading';
+  if (cartStatus === 'error') {
+    status = 'error';
+  } else if (cartStatus === 'ready' && addressStatus !== 'loading') {
+    status = 'ready';
+  }
 
-    prepareCheckout()
-      .then((data) => {
-        if (cancelled) return;
-        applyCheckoutData(data);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setStatus('error');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [mounted, isAuthenticated, prepareCheckout, applyCheckoutData]);
+  const isRefreshing =
+    status === 'ready' && (cartRefreshing || addressesRefreshing);
 
   const handleRetry = () => {
-    setStatus('loading');
-    prepareCheckout().then(applyCheckoutData).catch(() => setStatus('error'));
+    setError(null);
+    refetchCart();
+    refetchAddresses();
   };
 
   const handleAddressChange = (event) => {
@@ -136,6 +186,7 @@ export function CheckoutPage() {
       });
 
       setResult(response);
+      syncCartData(userId, { cart: null });
       clearCart();
     } catch (submitError) {
       setError(submitError.message || t('errorText'));
@@ -248,15 +299,20 @@ export function CheckoutPage() {
     <div className="shell py-10 sm:py-14">
       <Breadcrumbs items={breadcrumbItems} className="mb-8 text-sm" />
 
-      <SectionHeading
-        as="h1"
-        eyebrow={t('eyebrow')}
-        title={t('title')}
-        description={t('description')}
-        className="max-w-2xl"
-        titleClassName="text-4xl font-normal tracking-[-0.035em] text-text-primary sm:text-5xl"
-        descriptionClassName="mt-4 text-sm leading-7 text-text-secondary sm:text-base"
-      />
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <SectionHeading
+          as="h1"
+          eyebrow={t('eyebrow')}
+          title={t('title')}
+          description={t('description')}
+          className="max-w-2xl"
+          titleClassName="text-4xl font-normal tracking-[-0.035em] text-text-primary sm:text-5xl"
+          descriptionClassName="mt-4 text-sm leading-7 text-text-secondary sm:text-base"
+        />
+        {isRefreshing && (
+          <RefreshingIndicator label={tCommon('refreshing')} />
+        )}
+      </div>
 
       {error && (
         <Alert

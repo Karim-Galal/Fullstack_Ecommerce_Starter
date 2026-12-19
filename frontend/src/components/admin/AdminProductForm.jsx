@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -13,12 +13,22 @@ import { Switch } from '@/components/ui/forms/Switch';
 import { IconButton } from '@/components/ui/actions/IconButton';
 import { ConfirmDialog } from '@/components/ui/overlays/ConfirmDialog';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
+import { ProgressiveImage } from '@/components/ui/media/ProgressiveImage';
 import { useToast } from '@/components/ui/feedback/ToastProvider';
 import {
   AdminPageHeader,
   AdminPermissionDenied,
 } from '@/components/admin/shared/AdminPageHeader';
+import { useQuery } from '@/hooks/useQuery';
+import { useAdminResource } from '@/hooks/useAdminResource';
+import {
+  clearFormDraft,
+  readFormDraft,
+  useFormDraft,
+} from '@/hooks/useFormDraft';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { queryKeys } from '@/lib/query-keys';
 import {
   getCategoryName,
   getTranslation,
@@ -44,11 +54,48 @@ const emptyForm = {
   description_ar: '',
 };
 
+const categoryListKeyParams = {
+  query: {},
+  page: 1,
+  per_page: 100,
+};
+
 function flattenCategories(categories, depth = 0) {
   return (categories || []).flatMap((category) => [
     { ...category, depth },
     ...flattenCategories(category.children, depth + 1),
   ]);
+}
+
+function formFromProduct(product) {
+  const en = getTranslation(product?.translations, 'en');
+  const ar = getTranslation(product?.translations, 'ar');
+
+  return {
+    sku: product?.sku || '',
+    category_id: product?.category_id ? String(product.category_id) : '',
+    price: String(product?.price ?? ''),
+    stock: String(product?.stock ?? 0),
+    is_active: Boolean(product?.is_active),
+    name_en: en?.name || '',
+    name_ar: ar?.name || '',
+    description_en: en?.description || '',
+    description_ar: ar?.description || '',
+  };
+}
+
+function restoreDraftForm(draft, baseForm) {
+  if (!draft || typeof draft !== 'object') return baseForm;
+
+  const next = { ...baseForm };
+
+  Object.keys(baseForm).forEach((key) => {
+    if (typeof draft[key] === typeof baseForm[key]) {
+      next[key] = draft[key];
+    }
+  });
+
+  return next;
 }
 
 export function AdminProductForm({ productId = null }) {
@@ -58,6 +105,7 @@ export function AdminProductForm({ productId = null }) {
   const t = useTranslations('admin');
   const tCommon = useTranslations('common');
   const { toast } = useToast();
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const hasPermission = useAuthStore((state) => state.hasPermission);
   const canView = hasPermission('products.view');
   const canCreate = hasPermission('products.create');
@@ -66,12 +114,10 @@ export function AdminProductForm({ productId = null }) {
   const canUploadImages = canEdit;
 
   const [form, setForm] = useState(emptyForm);
-  const [categories, setCategories] = useState([]);
-  const [product, setProduct] = useState(null);
+  const [draftBaseline, setDraftBaseline] = useState(emptyForm);
+  const [initializedKey, setInitializedKey] = useState(null);
   const [step, setStep] = useState(0);
   const [stepDirection, setStepDirection] = useState('forward');
-  const [loading, setLoading] = useState(isEdit);
-  const [loadError, setLoadError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -89,64 +135,99 @@ export function AdminProductForm({ productId = null }) {
   const replaceTargetRef = useRef(null);
 
   const allowed = isEdit ? canEdit : canCreate;
+  const initKey = `${isEdit ? `edit:${productId}` : 'create'}:${userId ?? 'guest'}`;
 
+  const {
+    data: categoryResponse,
+    status: categoryStatus,
+    refetch: refetchCategories,
+  } = useQuery({
+    queryKey: queryKeys.adminList(
+      userId,
+      'categories',
+      categoryListKeyParams,
+    ),
+    queryFn: ({ signal }) => adminCategoryService.list({}, { signal }),
+    enabled: allowed,
+    staleTime: 0,
+  });
+
+  const categories = useMemo(
+    () => (Array.isArray(categoryResponse?.data) ? categoryResponse.data : []),
+    [categoryResponse],
+  );
+
+  const fetchProduct = useCallback(
+    ({ signal }) => adminProductService.get(productId, { signal }),
+    [productId],
+  );
+
+  const {
+    data: product,
+    status: productStatus,
+    error: productError,
+    refresh: refreshProduct,
+    isRefreshing: productRefreshing,
+    setData: setProductData,
+  } = useAdminResource(fetchProduct, {
+    enabled: isEdit && allowed,
+    resource: 'products',
+    id: productId,
+  });
+
+  // Initialize the form from the fetched product (or an empty create form)
+  // once per product/user, restoring any session draft without letting later
+  // background refreshes overwrite in-progress edits.
   useEffect(() => {
-    let cancelled = false;
+    if (!allowed || initializedKey === initKey) return undefined;
+    if (isEdit && (productStatus !== 'ready' || !product)) return undefined;
 
-    adminCategoryService
-      .list({}, {})
-      .then((response) => {
-        if (cancelled) return;
-        setCategories(response?.data || []);
-      })
-      .catch(() => {
-        if (!cancelled) setCategories([]);
-      });
+    const timer = window.setTimeout(() => {
+      const baseForm = isEdit ? formFromProduct(product) : emptyForm;
+      const restored = readFormDraft(
+        'products',
+        isEdit ? productId : null,
+        [],
+        userId,
+      );
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+      setDraftBaseline(baseForm);
+      setForm(restoreDraftForm(restored, baseForm));
+      setInitializedKey(initKey);
+    }, 0);
 
-  useEffect(() => {
-    if (!isEdit) return undefined;
+    return () => window.clearTimeout(timer);
+  }, [
+    allowed,
+    initKey,
+    initializedKey,
+    isEdit,
+    product,
+    productId,
+    productStatus,
+    userId,
+  ]);
 
-    let cancelled = false;
+  useFormDraft({
+    resource: 'products',
+    recordId: isEdit ? productId : null,
+    userId,
+    value: form,
+    baseline: draftBaseline,
+    enabled: allowed && initializedKey === initKey,
+  });
 
-    adminProductService
-      .get(productId)
-      .then((response) => {
-        if (cancelled) return;
+  const reloadProduct = useCallback(async () => {
+    const refreshed = await refreshProduct();
 
-        const data = response?.data || response;
-        const en = getTranslation(data.translations, 'en');
-        const ar = getTranslation(data.translations, 'ar');
+    // The mutation already succeeded and updated the cache locally. A failed
+    // background refresh must not be reported as a failed mutation.
+    if (refreshed !== undefined) {
+      setAltDrafts({});
+    }
 
-        setProduct(data);
-        setForm({
-          sku: data.sku || '',
-          category_id: data.category_id ? String(data.category_id) : '',
-          price: String(data.price ?? ''),
-          stock: String(data.stock ?? 0),
-          is_active: Boolean(data.is_active),
-          name_en: en?.name || '',
-          name_ar: ar?.name || '',
-          description_en: en?.description || '',
-          description_ar: ar?.description || '',
-        });
-        setLoadError(null);
-      })
-      .catch((requestError) => {
-        if (!cancelled) setLoadError(requestError);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isEdit, productId]);
+    return refreshed !== undefined;
+  }, [refreshProduct]);
 
   const categoryOptions = useMemo(
     () => [
@@ -263,13 +344,20 @@ export function AdminProductForm({ productId = null }) {
         const response = await adminProductService.update(productId, payload);
         const updated = response?.data || response;
 
-        toast({ variant: 'success', description: t('productUpdated') });
-        setProduct((current) =>
+        setProductData((current) =>
           current ? { ...current, ...updated } : updated
         );
+        setDraftBaseline({ ...form });
+        clearFormDraft('products', productId, userId);
+        setFieldErrors({});
+        toast({ variant: 'success', description: t('productUpdated') });
       } else {
         const response = await adminProductService.create(payload);
         const created = response?.data || response;
+
+        setDraftBaseline({ ...form });
+        clearFormDraft('products', null, userId);
+        setFieldErrors({});
         toast({ variant: 'success', description: t('productCreated') });
         router.push(`/${locale}/admin/products/${created.id}/edit`);
       }
@@ -288,10 +376,29 @@ export function AdminProductForm({ productId = null }) {
     }
   };
 
-  const reloadProduct = async () => {
-    const refreshed = await adminProductService.get(productId);
-    setProduct(refreshed?.data || refreshed);
-    setAltDrafts({});
+  const applyUpdatedImage = (imageId, updatedImage) => {
+    setProductData((current) => {
+      if (!current) return current;
+
+      const currentImages = Array.isArray(current.images)
+        ? current.images
+        : [];
+
+      return {
+        ...current,
+        images: currentImages.map((image) => {
+          if (image.id === imageId) {
+            return { ...image, ...updatedImage };
+          }
+
+          if (updatedImage?.is_primary) {
+            return { ...image, is_primary: false };
+          }
+
+          return image;
+        }),
+      };
+    });
   };
 
   const handleUpload = async () => {
@@ -307,7 +414,7 @@ export function AdminProductForm({ productId = null }) {
 
       setSelectedFiles([]);
       if (fileInputRef.current) fileInputRef.current.value = '';
-      setProduct((current) => {
+      setProductData((current) => {
         if (!current) return current;
 
         const existingImages = Array.isArray(current.images)
@@ -339,9 +446,14 @@ export function AdminProductForm({ productId = null }) {
 
   const handleSetPrimary = async (imageId) => {
     try {
-      await adminProductService.updateImage(productId, imageId, {
+      const response = await adminProductService.updateImage(productId, imageId, {
         is_primary: true,
       });
+      const updated = response?.data || response;
+
+      if (updated && typeof updated === 'object') {
+        applyUpdatedImage(imageId, { ...updated, is_primary: true });
+      }
       await reloadProduct();
     } catch (requestError) {
       toast({
@@ -353,9 +465,14 @@ export function AdminProductForm({ productId = null }) {
 
   const handleSaveAlt = async (imageId) => {
     try {
-      await adminProductService.updateImage(productId, imageId, {
+      const response = await adminProductService.updateImage(productId, imageId, {
         alt: altDrafts[imageId] ?? '',
       });
+      const updated = response?.data || response;
+
+      if (updated && typeof updated === 'object') {
+        applyUpdatedImage(imageId, updated);
+      }
       await reloadProduct();
       toast({ variant: 'success', description: t('savedSuccessfully') });
     } catch (requestError) {
@@ -372,8 +489,21 @@ export function AdminProductForm({ productId = null }) {
     setDeletingImage(true);
 
     try {
-      await adminProductService.deleteImage(productId, imageToDelete.id);
+      const deletedImageId = imageToDelete.id;
+      await adminProductService.deleteImage(productId, deletedImageId);
       setImageToDelete(null);
+      setProductData((current) => {
+        if (!current) return current;
+
+        const currentImages = Array.isArray(current.images)
+          ? current.images
+          : [];
+
+        return {
+          ...current,
+          images: currentImages.filter((image) => image.id !== deletedImageId),
+        };
+      });
       await reloadProduct();
     } catch (requestError) {
       toast({
@@ -434,7 +564,7 @@ export function AdminProductForm({ productId = null }) {
         )
       );
 
-      setProduct((current) =>
+      setProductData((current) =>
         current
           ? {
               ...current,
@@ -454,7 +584,7 @@ export function AdminProductForm({ productId = null }) {
         variant: 'destructive',
         description: getApiErrorMessage(requestError, tCommon, t('loadErrorText')),
       });
-      await reloadProduct();
+      await reloadProduct().catch(() => {});
     } finally {
       setReorderingImages(false);
     }
@@ -524,6 +654,14 @@ export function AdminProductForm({ productId = null }) {
     setDragOverImageId(null);
   };
 
+  const handleRetry = () => {
+    refreshProduct();
+
+    if (categoryStatus !== 'ready') {
+      refetchCategories();
+    }
+  };
+
   if (!allowed) {
     return (
       <AdminPermissionDenied
@@ -533,29 +671,19 @@ export function AdminProductForm({ productId = null }) {
     );
   }
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-4xl space-y-4" aria-hidden="true">
-        <Skeleton className="h-9 w-56" />
-        <Skeleton className="h-6 w-80" />
-        <Skeleton className="h-64 w-full" rounded="rounded-xl" />
-      </div>
-    );
-  }
-
-  if (loadError) {
+  if (isEdit && productStatus === 'error') {
     return (
       <div className="mx-auto max-w-3xl">
         <Alert
           variant="destructive"
           title={t('loadErrorTitle')}
-          description={getApiErrorMessage(loadError, tCommon, t('loadErrorText'))}
+          description={getApiErrorMessage(
+            productError,
+            tCommon,
+            t('loadErrorText')
+          )}
         >
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => router.refresh()}
-          >
+          <Button variant="outline" size="sm" onClick={handleRetry}>
             {tCommon('retry')}
           </Button>
         </Alert>
@@ -563,7 +691,28 @@ export function AdminProductForm({ productId = null }) {
     );
   }
 
-  const images = product?.images || [];
+  const showProductLoading =
+    isEdit &&
+    (productStatus === 'loading' || !product || initializedKey !== initKey);
+
+  if (showProductLoading) {
+    return (
+      <div
+        className="mx-auto max-w-4xl space-y-4"
+        role="status"
+        aria-label={tCommon('loading')}
+      >
+        <div aria-hidden="true" className="space-y-4">
+          <Skeleton className="h-9 w-56" />
+          <Skeleton className="h-6 w-80" />
+          <Skeleton className="h-64 w-full" rounded="rounded-xl" />
+        </div>
+        <span className="sr-only">{tCommon('loading')}</span>
+      </div>
+    );
+  }
+
+  const images = Array.isArray(product?.images) ? product.images : [];
 
   const stepLabels = [
     t('productStepBasics'),
@@ -580,12 +729,17 @@ export function AdminProductForm({ productId = null }) {
           isEdit ? t('productEditDescription') : t('productCreateDescription')
         }
         actions={
-          <Link
-            href={`/${locale}/admin/products`}
-            className="text-sm font-medium text-primary hover:underline"
-          >
-            {t('productBackToProducts')}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {isEdit && productRefreshing && (
+              <RefreshingIndicator label={tCommon('refreshing')} />
+            )}
+            <Link
+              href={`/${locale}/admin/products`}
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              {t('productBackToProducts')}
+            </Link>
+          </div>
         }
       />
 
@@ -839,8 +993,7 @@ export function AdminProductForm({ productId = null }) {
                           }`}
                         >
                           <div className="relative overflow-hidden rounded-lg bg-surface-sunken">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
+                            <ProgressiveImage
                               src={
                                 resolveMediaUrl(
                                   image.variants?.detail ||
@@ -850,7 +1003,13 @@ export function AdminProductForm({ productId = null }) {
                                 ) || ''
                               }
                               alt={image.alt || ''}
-                              className="aspect-[4/3] w-full object-cover"
+                              wrapperClassName="aspect-[4/3] w-full"
+                              className="size-full object-cover"
+                              fallback={
+                                <span className="flex aspect-[4/3] w-full items-center justify-center bg-surface-sunken text-text-tertiary">
+                                  <Icon name="image" size="lg" />
+                                </span>
+                              }
                             />
                             <div className="absolute start-2 top-2 flex flex-wrap gap-1">
                               {isPrimary && (

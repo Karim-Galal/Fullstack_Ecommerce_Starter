@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Alert } from '@/components/ui/Alert';
@@ -11,7 +11,16 @@ import { Breadcrumbs } from '@/components/ui/navigation/Breadcrumbs';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
 import { PageSkeleton } from '@/components/ui/skeletons/PageSkeleton';
+import { AddressGridSkeleton } from '@/components/ui/skeletons/AddressGridSkeleton';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
 import { Icon } from '@/components/icons';
+import { useQuery } from '@/hooks/useQuery';
+import {
+  clearFormDraft,
+  readFormDraft,
+  useFormDraft,
+} from '@/hooks/useFormDraft';
+import { queryKeys } from '@/lib/query-keys';
 import { addressService } from '@/services/customer';
 import { useAuthStore } from '@/stores/authStore';
 import { useIsMounted } from '@/lib/use-mounted';
@@ -31,84 +40,73 @@ export function AddressesPage() {
   const locale = useLocale();
   const t = useTranslations('account');
   const tNav = useTranslations('navigation');
+  const tCommon = useTranslations('common');
 
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const user = useAuthStore((state) => state.user);
+  const userId = user?.id ?? null;
 
   const mounted = useIsMounted();
-  const [addresses, setAddresses] = useState([]);
-  const [status, setStatus] = useState('loading');
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [feedback, setFeedback] = useState(null);
-  const requestRef = useRef(null);
+  const draftRestoredForRef = useRef(null);
 
-  const loadAddresses = useCallback(async () => {
-    requestRef.current?.abort();
+  const {
+    data: response,
+    status,
+    isRefreshing,
+    refetch,
+    setData,
+  } = useQuery({
+    queryKey: queryKeys.addresses(userId),
+    queryFn: ({ signal }) => addressService.list({ signal }),
+    enabled: mounted && isAuthenticated,
+    staleTime: 0,
+  });
 
-    const controller = new AbortController();
-    requestRef.current = controller;
+  const addresses = Array.isArray(response?.data) ? response.data : [];
 
-    try {
-      const response = await addressService.list({
-        signal: controller.signal,
-      });
-
-      if (controller.signal.aborted) return;
-
-      setAddresses(Array.isArray(response?.data) ? response.data : []);
-      setStatus('ready');
-    } catch (error) {
-      if (controller.signal.aborted || error?.kind === 'cancelled') return;
-
-      setAddresses([]);
-      setStatus('error');
-    } finally {
-      if (requestRef.current === controller) {
-        requestRef.current = null;
-      }
-    }
-  }, []);
+  const { discardDraft } = useFormDraft({
+    resource: 'addresses',
+    recordId: null,
+    userId,
+    value: form,
+    baseline: emptyForm,
+    enabled: mounted && isAuthenticated && formOpen && !saving,
+  });
 
   useEffect(() => {
-    if (!mounted || !isAuthenticated) return undefined;
+    if (!mounted || !isAuthenticated || !userId) return undefined;
+    if (draftRestoredForRef.current === userId) return undefined;
 
-    requestRef.current?.abort();
+    const timer = window.setTimeout(() => {
+      if (draftRestoredForRef.current === userId) return;
 
-    const controller = new AbortController();
-    requestRef.current = controller;
+      draftRestoredForRef.current = userId;
 
-    addressService
-      .list({ signal: controller.signal })
-      .then((response) => {
-        if (controller.signal.aborted) return;
+      const restored = readFormDraft('addresses', null, [], userId);
 
-        setAddresses(Array.isArray(response?.data) ? response.data : []);
-        setStatus('ready');
-      })
-      .catch((error) => {
-        if (controller.signal.aborted || error?.kind === 'cancelled') return;
+      if (restored) {
+        setForm({ ...emptyForm, ...restored });
+        setFormOpen(true);
+      }
+    }, 0);
 
-        setAddresses([]);
-        setStatus('error');
-      })
-      .finally(() => {
-        if (requestRef.current === controller) {
-          requestRef.current = null;
-        }
-      });
+    return () => window.clearTimeout(timer);
+  }, [mounted, isAuthenticated, userId]);
 
-    return () => {
-      requestRef.current?.abort();
-      requestRef.current = null;
-    };
-  }, [mounted, isAuthenticated]);
+  useEffect(() => {
+    if (!isAuthenticated) {
+      draftRestoredForRef.current = null;
+    }
+  }, [isAuthenticated]);
 
   const handleRetry = () => {
-    setStatus('loading');
-    loadAddresses();
+    setActionError(null);
+    refetch();
   };
 
   const openForm = (open) => {
@@ -120,7 +118,11 @@ export function AddressesPage() {
         ...current,
         name: current.name || user?.name || '',
       }));
+      return;
     }
+
+    discardDraft();
+    setForm(emptyForm);
   };
 
   const handleChange = (event) => {
@@ -137,11 +139,32 @@ export function AddressesPage() {
     setActionError(null);
 
     try {
-      await addressService.create(form);
+      const createdResponse = await addressService.create(form);
+      const created = createdResponse?.data ?? createdResponse ?? null;
+
+      if (created?.id) {
+        setData((current) => {
+          const currentItems = Array.isArray(current?.data)
+            ? current.data
+            : [];
+          const nextItems = currentItems.some((item) => item.id === created.id)
+            ? currentItems.map((item) =>
+                item.id === created.id ? created : item,
+              )
+            : [...currentItems, created];
+
+          return {
+            ...(current && typeof current === 'object' ? current : {}),
+            data: nextItems,
+          };
+        });
+      }
+
+      clearFormDraft('addresses', null, userId);
       setFeedback(t('addressAdded'));
       setForm(emptyForm);
       setFormOpen(false);
-      await loadAddresses();
+      refetch();
     } catch (error) {
       setActionError(error.message || t('errorText'));
     } finally {
@@ -158,8 +181,18 @@ export function AddressesPage() {
 
     try {
       await addressService.delete(address.id);
+      setData((current) => {
+        const currentItems = Array.isArray(current?.data)
+          ? current.data
+          : [];
+
+        return {
+          ...(current && typeof current === 'object' ? current : {}),
+          data: currentItems.filter((item) => item.id !== address.id),
+        };
+      });
       setFeedback(t('addressDeleted'));
-      await loadAddresses();
+      refetch();
     } catch (error) {
       setActionError(error.message || t('errorText'));
     }
@@ -169,8 +202,27 @@ export function AddressesPage() {
     setActionError(null);
 
     try {
-      await addressService.setDefault(address.id);
-      await loadAddresses();
+      const updatedResponse = await addressService.setDefault(address.id);
+      const updated = updatedResponse?.data ?? updatedResponse ?? null;
+
+      if (updated?.id) {
+        setData((current) => {
+          const currentItems = Array.isArray(current?.data)
+            ? current.data
+            : [];
+
+          return {
+            ...(current && typeof current === 'object' ? current : {}),
+            data: currentItems.map((item) => {
+              if (item.id === updated.id) return { ...item, ...updated };
+              if (updated.is_default) return { ...item, is_default: false };
+              return item;
+            }),
+          };
+        });
+      }
+
+      refetch();
     } catch (error) {
       setActionError(error.message || t('errorText'));
     }
@@ -228,15 +280,20 @@ export function AddressesPage() {
           descriptionClassName="mt-4 text-sm leading-7 text-text-secondary sm:text-base"
         />
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="rounded-full px-5"
-          onClick={() => openForm(!formOpen)}
-        >
-          {formOpen ? t('cancel') : t('addAddress')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          {isRefreshing && status === 'ready' && (
+            <RefreshingIndicator label={tCommon('refreshing')} />
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-full px-5"
+            onClick={() => openForm(!formOpen)}
+          >
+            {formOpen ? t('cancel') : t('addAddress')}
+          </Button>
+        </div>
       </header>
 
       {feedback && (
@@ -337,7 +394,7 @@ export function AddressesPage() {
       <div className="mt-10">
         {status === 'loading' && (
           <div role="status" aria-label={t('loading')}>
-            <PageSkeleton />
+            <AddressGridSkeleton count={3} />
             <span className="sr-only">{t('loading')}</span>
           </div>
         )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useParams } from 'next/navigation';
@@ -8,10 +8,16 @@ import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Breadcrumbs } from '@/components/ui/navigation/Breadcrumbs';
 import { ProductCard } from '@/components/storefront/ProductCard';
-import { PageSkeleton } from '@/components/ui/skeletons/PageSkeleton';
+import { ProductDetailSkeleton } from '@/components/ui/skeletons/ProductDetailSkeleton';
+import { ProductGridSkeleton } from '@/components/ui/skeletons/ProductGridSkeleton';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
+import { ProgressiveImage } from '@/components/ui/media/ProgressiveImage';
 import { Icon } from '@/components/icons';
 import { useToast } from '@/components/ui/feedback/ToastProvider';
+import { useQuery } from '@/hooks/useQuery';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { syncCartData } from '@/lib/cart-query';
+import { CATALOG_STALE_TIME, queryKeys } from '@/lib/query-keys';
 import { cartService, productService } from '@/services/catalog';
 import {
   formatProductPrice,
@@ -21,6 +27,7 @@ import {
   getProductImages,
   getProductName,
 } from '@/lib/product';
+import { useAuthStore } from '@/stores/authStore';
 import { useCartStore } from '@/stores/cartStore';
 import { useWishlistStore } from '@/stores/wishlistStore';
 
@@ -36,94 +43,114 @@ export function ProductDetail() {
     ? params.identifier[0]
     : params.identifier;
 
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const setCart = useCartStore((state) => state.setCart);
   const wishlistItems = useWishlistStore((state) => state.items);
   const toggleWishlist = useWishlistStore((state) => state.toggleItem);
 
-  const [product, setProduct] = useState(null);
-  const [related, setRelated] = useState([]);
-  const [status, setStatus] = useState('loading');
-  const [quantity, setQuantity] = useState(1);
-  const [selectedImage, setSelectedImage] = useState(0);
+  const [selection, setSelection] = useState({
+    identifier,
+    quantity: 1,
+    selectedImage: 0,
+  });
+  const currentSelection =
+    selection.identifier === identifier
+      ? selection
+      : { identifier, quantity: 1, selectedImage: 0 };
+  const quantity = currentSelection.quantity;
+  const selectedImage = currentSelection.selectedImage;
+  const setQuantity = (next) =>
+    setSelection((current) => {
+      const base =
+        current.identifier === identifier
+          ? current
+          : { identifier, quantity: 1, selectedImage: 0 };
+
+      return {
+        ...base,
+        quantity:
+          typeof next === 'function' ? next(base.quantity) : next,
+      };
+    });
+  const setSelectedImage = (next) =>
+    setSelection((current) => {
+      const base =
+        current.identifier === identifier
+          ? current
+          : { identifier, quantity: 1, selectedImage: 0 };
+
+      return {
+        ...base,
+        selectedImage:
+          typeof next === 'function' ? next(base.selectedImage) : next,
+      };
+    });
   const [adding, setAdding] = useState(false);
   const [relatedAddingIds, setRelatedAddingIds] = useState([]);
+  const addingRef = useRef(false);
   const relatedAddingRef = useRef(new Set());
-
-  const productRequestRef = useRef(null);
-
-  const loadProduct = useCallback(() => {
-    productRequestRef.current?.abort();
-
-    const controller = new AbortController();
-    productRequestRef.current = controller;
-    const { signal } = controller;
-
-    const load = async () => {
-      try {
-        const response = await productService.get(identifier, { signal });
-
-        if (signal.aborted) return;
-
-        setProduct(response);
-        setQuantity(1);
-        setSelectedImage(0);
-        setStatus('ready');
-
-        if (response?.category_id) {
-          try {
-            const relatedResponse = await productService.list(
-              {
-                category_id: response.category_id,
-                per_page: 5,
-                sort: 'created_at',
-                direction: 'desc',
-              },
-              { signal },
-            );
-
-            if (signal.aborted) return;
-
-            const items = Array.isArray(relatedResponse?.data)
-              ? relatedResponse.data
-              : [];
-            setRelated(
-              items.filter((item) => item.id !== response.id).slice(0, 4),
-            );
-          } catch (relatedError) {
-            if (signal.aborted || relatedError?.kind === 'cancelled') return;
-            setRelated([]);
-          }
-        } else {
-          setRelated([]);
-        }
-      } catch (error) {
-        if (signal.aborted || error?.kind === 'cancelled') return;
-
-        setProduct(null);
-        setRelated([]);
-        setStatus(error?.kind === 'not_found' ? 'not-found' : 'error');
-      } finally {
-        if (productRequestRef.current === controller) {
-          productRequestRef.current = null;
-        }
-      }
-    };
-
-    load();
-  }, [identifier]);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
-    loadProduct();
+    mountedRef.current = true;
 
     return () => {
-      productRequestRef.current?.abort();
-      productRequestRef.current = null;
+      mountedRef.current = false;
     };
-  }, [loadProduct]);
+  }, []);
+
+  const {
+    data: productResponse,
+    status: queryStatus,
+    error,
+    isRefreshing,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.publicProduct(identifier),
+    queryFn: ({ signal }) => productService.get(identifier, { signal }),
+    enabled: Boolean(identifier),
+    staleTime: CATALOG_STALE_TIME,
+  });
+
+  const product = productResponse ?? null;
+  const isNotFound =
+    queryStatus === 'error' && error?.kind === 'not_found';
+  const status = isNotFound ? 'not-found' : queryStatus;
+
+  const relatedParams = product?.category_id
+    ? {
+        category_id: product.category_id,
+        per_page: 5,
+        sort: 'created_at',
+        direction: 'desc',
+      }
+    : null;
+
+  const {
+    data: relatedResponse,
+    status: relatedStatus,
+  } = useQuery({
+    queryKey: queryKeys.publicRelatedProducts(
+      relatedParams || { category_id: null },
+    ),
+    queryFn: ({ signal }) =>
+      productService.list(relatedParams, { signal }),
+    enabled: Boolean(relatedParams),
+    staleTime: CATALOG_STALE_TIME,
+  });
+
+  const related = useMemo(() => {
+    if (!product?.category_id || relatedStatus !== 'ready') return [];
+
+    const items = Array.isArray(relatedResponse?.data)
+      ? relatedResponse.data
+      : [];
+
+    return items.filter((item) => item.id !== product.id).slice(0, 4);
+  }, [product, relatedResponse, relatedStatus]);
 
   const handleRetry = () => {
-    setStatus('loading');
-    loadProduct();
+    refetch();
   };
 
   const images = useMemo(() => getProductImages(product), [product]);
@@ -138,10 +165,17 @@ export function ProductDetail() {
   );
 
   const handleAddToCart = async (productToAdd = product, amount = quantity) => {
+    if (!productToAdd || addingRef.current) return;
+
+    addingRef.current = true;
     setAdding(true);
 
     try {
       const response = await cartService.add(productToAdd.id, amount);
+
+      if (!mountedRef.current) return;
+
+      syncCartData(userId, response);
       setCart(response);
       toast({
         variant: 'success',
@@ -149,13 +183,19 @@ export function ProductDetail() {
         description: getProductName(productToAdd, locale),
       });
     } catch (error) {
+      if (!mountedRef.current) return;
+
       toast({
         variant: 'destructive',
         title: tCommon('error'),
         description: getApiErrorMessage(error, tCommon, t('addError')),
       });
     } finally {
-      setAdding(false);
+      addingRef.current = false;
+
+      if (mountedRef.current) {
+        setAdding(false);
+      }
     }
   };
 
@@ -167,6 +207,10 @@ export function ProductDetail() {
 
     try {
       const response = await cartService.add(relatedProduct.id, 1);
+
+      if (!mountedRef.current) return;
+
+      syncCartData(userId, response);
       setCart(response);
       toast({
         variant: 'success',
@@ -174,6 +218,8 @@ export function ProductDetail() {
         description: getProductName(relatedProduct, locale),
       });
     } catch (error) {
+      if (!mountedRef.current) return;
+
       toast({
         variant: 'destructive',
         title: tCommon('error'),
@@ -181,7 +227,10 @@ export function ProductDetail() {
       });
     } finally {
       relatedAddingRef.current.delete(relatedProduct.id);
-      setRelatedAddingIds(Array.from(relatedAddingRef.current));
+
+      if (mountedRef.current) {
+        setRelatedAddingIds(Array.from(relatedAddingRef.current));
+      }
     }
   };
 
@@ -193,8 +242,11 @@ export function ProductDetail() {
 
   if (status === 'loading') {
     return (
-      <div className="shell py-14">
-        <PageSkeleton />
+      <div className="shell py-10 sm:py-14">
+        <div role="status" aria-label={tCommon('loading')}>
+          <ProductDetailSkeleton />
+          <span className="sr-only">{tCommon('loading')}</span>
+        </div>
       </div>
     );
   }
@@ -235,24 +287,38 @@ export function ProductDetail() {
     );
   }
 
+  const activeImage = images[selectedImage] || null;
+  const mainImageUrl = activeImage?.url || primaryImage;
+  const mainImageAlt = activeImage?.alt || productName;
+
   return (
     <div className="shell py-10 sm:py-14">
-      <Breadcrumbs items={breadcrumbItems} className="mb-8 text-sm" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Breadcrumbs items={breadcrumbItems} className="mb-8 text-sm" />
+        {isRefreshing && (
+          <RefreshingIndicator label={tCommon('refreshing')} className="mb-8" />
+        )}
+      </div>
 
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-14">
         <section aria-label={t('gallery')}>
           <div className="overflow-hidden rounded-3xl border border-border bg-surface-sunken">
-            {images[selectedImage] ? (
-              <img
-                src={images[selectedImage].url}
-                alt={images[selectedImage].alt || productName}
-                className="aspect-[4/5] w-full object-cover"
-              />
-            ) : primaryImage ? (
-              <img
-                src={primaryImage}
-                alt={productName}
-                className="aspect-[4/5] w-full object-cover"
+            {mainImageUrl ? (
+              <ProgressiveImage
+                key={mainImageUrl}
+                src={mainImageUrl}
+                alt={mainImageAlt}
+                wrapperClassName="aspect-[4/5] w-full"
+                className="h-full w-full object-cover"
+                loading="eager"
+                fallback={
+                  <div className="flex aspect-[4/5] w-full items-center justify-center bg-gradient-to-br from-[#f8f5f0] to-[#e9e3d9]">
+                    <span
+                      aria-hidden="true"
+                      className="block size-24 rounded-full border-[10px] border-[#d3ccc0] shadow-inner"
+                    />
+                  </div>
+                }
               />
             ) : (
               <div className="flex aspect-[4/5] w-full items-center justify-center bg-gradient-to-br from-[#f8f5f0] to-[#e9e3d9]">
@@ -279,11 +345,11 @@ export function ProductDetail() {
                       : 'border-border hover:border-border-strong'
                   }`}
                 >
-                  <img
+                  <ProgressiveImage
                     src={image.url}
                     alt={image.alt || productName}
-                    loading="lazy"
-                    className="aspect-square w-full object-cover"
+                    wrapperClassName="aspect-square w-full"
+                    className="h-full w-full object-cover"
                   />
                 </button>
               ))}
@@ -424,7 +490,19 @@ export function ProductDetail() {
           </Link>
         </div>
 
-        {related.length > 0 ? (
+        {relatedParams && relatedStatus === 'loading' ? (
+          <div
+            role="status"
+            aria-label={tCommon('loading')}
+            className="mt-8"
+          >
+            <ProductGridSkeleton
+              count={4}
+              gridClassName="grid gap-5 sm:grid-cols-2 lg:grid-cols-4"
+            />
+            <span className="sr-only">{tCommon('loading')}</span>
+          </div>
+        ) : related.length > 0 ? (
           <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {related.map((item) => (
               <ProductCard

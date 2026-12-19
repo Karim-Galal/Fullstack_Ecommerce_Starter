@@ -137,6 +137,7 @@ export function AdminUsersPage() {
   const { discardDraft } = useFormDraft({
     resource: 'users',
     recordId: editing?.id ?? null,
+    userId: currentUser?.id ?? null,
     value: form,
     baseline,
     enabled: dialogOpen && !saving,
@@ -156,7 +157,12 @@ export function AdminUsersPage() {
   };
 
   const openCreate = () => {
-    const restored = readFormDraft('users', null, USER_DRAFT_OMIT);
+    const restored = readFormDraft(
+      'users',
+      null,
+      USER_DRAFT_OMIT,
+      currentUser?.id ?? null
+    );
 
     setEditing(null);
     setBaseline(emptyForm);
@@ -177,7 +183,12 @@ export function AdminUsersPage() {
       status: user.status === 'pending_approval' ? 'inactive' : user.status || 'active',
       permissions: Array.isArray(user.permissions) ? user.permissions : [],
     };
-    const restored = readFormDraft('users', user.id, USER_DRAFT_OMIT);
+    const restored = readFormDraft(
+      'users',
+      user.id,
+      USER_DRAFT_OMIT,
+      currentUser?.id ?? null
+    );
 
     setEditing(user);
     setBaseline(serverForm);

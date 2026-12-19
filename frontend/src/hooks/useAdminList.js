@@ -1,6 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@/hooks/useQuery';
+import { serializeQueryKey } from '@/lib/query-cache';
+import { queryKeys } from '@/lib/query-keys';
+import { useAuthStore } from '@/stores/authStore';
 
 export function useDebouncedValue(value, delay = 350) {
   const [debounced, setDebounced] = useState(value);
@@ -44,30 +48,25 @@ function normalizePagination(response, fallbackPerPage) {
 }
 
 /**
- * Shared list state for admin modules.
+ * Shared list state for admin modules built on the shared query cache.
  *
- * Handles pagination, stale-request protection, refresh without loading
- * flicker, and both raw Laravel paginators and API Resource collections.
+ * - Keeps the previous page's rows visible while a new page/query loads.
+ * - Caches by authenticated user, resource and full query, so navigating back
+ *   shows cached rows immediately and revalidates in the background.
+ * - Supports both raw Laravel paginators and API Resource collections.
  */
 export function useAdminList({
   fetchPage,
   query = {},
   enabled = true,
   perPage = 20,
+  resource,
+  cacheKey,
 } = {}) {
-  const queryKey = JSON.stringify(query || {});
-  const fetchRef = useRef(fetchPage);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
+  const queryKey = serializeQueryKey(query || {});
 
   const [pageState, setPageState] = useState({ key: queryKey, value: 1 });
-  const [items, setItems] = useState([]);
-  const [pagination, setPagination] = useState(null);
-  const [status, setStatus] = useState('loading');
-  const [error, setError] = useState(null);
-  const [completedKey, setCompletedKey] = useState(null);
-  const [reloadToken, setReloadToken] = useState(0);
-  const requestIdRef = useRef(0);
-
-  // A changed query always restarts at page one without an effect-driven reset.
   const page = pageState.key === queryKey ? pageState.value : 1;
 
   const setPage = useCallback(
@@ -84,75 +83,109 @@ export function useAdminList({
     [queryKey]
   );
 
-  useEffect(() => {
-    fetchRef.current = fetchPage;
-  }, [fetchPage]);
-
-  const requestKey = `${queryKey}|${page}`;
-  const isRefreshing = status === 'ready' && completedKey !== requestKey;
-
-  useEffect(() => {
-    if (!enabled) return undefined;
-
-    const controller = new AbortController();
-    const requestId = requestIdRef.current + 1;
-    requestIdRef.current = requestId;
-
-    fetchRef
-      .current({ ...query, page, per_page: perPage }, { signal: controller.signal })
-      .then((response) => {
-        if (requestIdRef.current !== requestId) return;
-
-        const nextPagination = normalizePagination(response, perPage);
-
-        setItems(Array.isArray(response?.data) ? response.data : []);
-        setPagination(nextPagination);
-
-        // Deleting the last item on the last page can leave the current page
-        // out of range. Clamp it so the list never shows an empty page while
-        // earlier pages still have records.
-        if (page > nextPagination.lastPage) {
-          setPageState({ key: queryKey, value: nextPagination.lastPage });
-        }
-
-        setError(null);
-        setCompletedKey(requestKey);
-        setStatus('ready');
-      })
-      .catch((requestError) => {
-        if (
-          requestIdRef.current !== requestId ||
-          requestError?.kind === 'cancelled'
-        ) {
-          return;
-        }
-
-        setError(requestError);
-        setCompletedKey(requestKey);
-        setStatus('error');
+  const resolveCacheKey = () => {
+    if (typeof cacheKey === 'function') {
+      return cacheKey({
+        query,
+        queryKey,
+        page,
+        perPage,
+        resource,
+        userId,
       });
+    }
 
-    return () => controller.abort();
-    // `query` is represented by its serialized queryKey.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, queryKey, page, perPage, reloadToken]);
+    if (cacheKey) return cacheKey;
+
+    const resourceName = resource || fetchPage?.cacheResource || 'resource';
+
+    return queryKeys.adminList(userId, resourceName, {
+      query: query || {},
+      page,
+      per_page: perPage,
+    });
+  };
+
+  const resolvedCacheKey = resolveCacheKey();
+
+  const {
+    data: response,
+    status: queryStatus,
+    error,
+    isRefreshing: queryIsRefreshing,
+    isPreviousData,
+    refetch,
+    setData,
+  } = useQuery({
+    queryKey: resolvedCacheKey,
+    queryFn: ({ signal }) =>
+      fetchPage(
+        { ...(query || {}), page, per_page: perPage },
+        { signal }
+      ),
+    enabled,
+    staleTime: 0,
+    keepPreviousData: true,
+  });
+
+  const items = Array.isArray(response?.data) ? response.data : [];
+  const pagination = response
+    ? normalizePagination(response, perPage)
+    : null;
+
+  // Deleting the last item on the last page can leave the current page out of
+  // range. Clamp it once the current key's response has actually arrived (not
+  // while keepPreviousData is still showing the prior page/query).
+  if (
+    enabled &&
+    response &&
+    !isPreviousData &&
+    pagination &&
+    page > pagination.lastPage
+  ) {
+    setPageState({
+      key: queryKey,
+      value: Math.max(1, pagination.lastPage),
+    });
+  }
 
   const refresh = useCallback(() => {
-    setReloadToken((token) => token + 1);
-  }, []);
+    return refetch();
+  }, [refetch]);
 
   const resetPage = useCallback(() => setPage(1), [setPage]);
+
+  const setItems = useCallback(
+    (updater) => {
+      setData((currentResponse) => {
+        const currentItems = Array.isArray(currentResponse?.data)
+          ? currentResponse.data
+          : [];
+        const nextItems =
+          typeof updater === 'function' ? updater(currentItems) : updater;
+
+        return {
+          ...(currentResponse && !Array.isArray(currentResponse)
+            ? currentResponse
+            : {}),
+          data: Array.isArray(nextItems) ? nextItems : [],
+        };
+      });
+    },
+    [setData]
+  );
 
   return {
     items,
     pagination,
-    status,
+    status: queryStatus,
     error,
     page,
     setPage,
     resetPage,
     refresh,
-    isRefreshing,
+    isRefreshing: queryIsRefreshing,
     setItems,
+    response,
   };
 }

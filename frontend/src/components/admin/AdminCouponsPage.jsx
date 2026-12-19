@@ -59,6 +59,7 @@ export function AdminCouponsPage() {
   const tCommon = useTranslations('common');
   const { toast } = useToast();
   const hasPermission = useAuthStore((state) => state.hasPermission);
+  const currentUserId = useAuthStore((state) => state.user?.id ?? null);
   const canView = hasPermission('coupons.view');
   const canCreate = hasPermission('coupons.create');
   const canEdit = hasPermission('coupons.update');
@@ -95,6 +96,7 @@ export function AdminCouponsPage() {
   const { discardDraft } = useFormDraft({
     resource: 'coupons',
     recordId: editing?.id ?? null,
+    userId: currentUserId,
     value: form,
     baseline,
     enabled: dialogOpen && !saving,
@@ -109,7 +111,7 @@ export function AdminCouponsPage() {
   };
 
   const openCreate = () => {
-    const restored = readFormDraft('coupons', null);
+    const restored = readFormDraft('coupons', null, [], currentUserId);
 
     setEditing(null);
     setBaseline(emptyForm);
@@ -139,7 +141,7 @@ export function AdminCouponsPage() {
       is_active: Boolean(coupon.is_active),
       product_ids: (coupon.products || []).map((product) => product.id),
     };
-    const restored = readFormDraft('coupons', coupon.id);
+    const restored = readFormDraft('coupons', coupon.id, [], currentUserId);
 
     setEditing(coupon);
     setBaseline(serverForm);

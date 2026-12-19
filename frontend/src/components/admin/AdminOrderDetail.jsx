@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ConfirmDialog } from '@/components/ui/overlays/ConfirmDialog';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
 import { useToast } from '@/components/ui/feedback/ToastProvider';
 import {
   AdminPageHeader,
@@ -50,7 +51,12 @@ export function AdminOrderDetail({ orderId }) {
     status,
     error,
     refresh,
-  } = useAdminResource(fetchOrder, { enabled: canView });
+    isRefreshing,
+  } = useAdminResource(fetchOrder, {
+    enabled: canView,
+    resource: 'orders',
+    id: orderId,
+  });
 
   const applyStatus = async (nextStatus) => {
     setUpdating(true);
@@ -118,12 +124,17 @@ export function AdminOrderDetail({ orderId }) {
         title={t('orderDetailTitle', { number: order.number })}
         description={formatDateTime(order.created_at, locale)}
         actions={
-          <Link
-            href={`/${locale}/admin/orders`}
-            className="text-sm font-medium text-primary hover:underline"
-          >
-            {tCommon('back')}
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {isRefreshing && (
+              <RefreshingIndicator label={tCommon('refreshing')} />
+            )}
+            <Link
+              href={`/${locale}/admin/orders`}
+              className="text-sm font-medium text-primary hover:underline"
+            >
+              {tCommon('back')}
+            </Link>
+          </div>
         }
       />
 

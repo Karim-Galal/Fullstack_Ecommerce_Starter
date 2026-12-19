@@ -24,6 +24,7 @@ import { AdminResultsToolbar } from '@/components/admin/shared/AdminResultsToolb
 import { useAdminList, useDebouncedValue } from '@/hooks/useAdminList';
 import { useAdminViewMode } from '@/hooks/useAdminViewMode';
 import { getApiErrorMessage } from '@/lib/api-error';
+import { queryKeys } from '@/lib/query-keys';
 import { formatDateTime } from '@/lib/date';
 import {
   getCategoryName,
@@ -122,7 +123,6 @@ export function AdminTrashPage() {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
   const [resourceFilter, setResourceFilter] = useState('');
-  const [partialErrors, setPartialErrors] = useState([]);
   const [target, setTarget] = useState(null);
   const [targetAction, setTargetAction] = useState(null);
   const [acting, setActing] = useState(false);
@@ -206,10 +206,9 @@ export function AdminTrashPage() {
     const start = (page - 1) * perPage;
     const pageItems = filtered.slice(start, start + perPage);
 
-    setPartialErrors(failures.map((failure) => failure.reason));
-
     return {
       data: pageItems,
+      partialErrors: failures.map((failure) => failure.reason),
       meta: {
         current_page: page,
         last_page: lastPage,
@@ -221,13 +220,36 @@ export function AdminTrashPage() {
     };
   };
 
-  const { items, pagination, status, error, page, setPage, refresh, isRefreshing } =
-    useAdminList({
-      fetchPage: fetchTrash,
-      query: { search: debouncedSearch || undefined },
-      enabled: availableResources.length > 0,
-      perPage: PAGE_SIZE,
-    });
+  const {
+    items,
+    pagination,
+    status,
+    error,
+    page,
+    setPage,
+    refresh,
+    isRefreshing,
+    response,
+  } = useAdminList({
+    fetchPage: fetchTrash,
+    query: { search: debouncedSearch || undefined },
+    enabled: availableResources.length > 0,
+    perPage: PAGE_SIZE,
+    resource: 'trash',
+    cacheKey: ({ query, page, perPage, userId }) =>
+      queryKeys.adminCustom(userId, 'trash', 'list', {
+        query,
+        page,
+        per_page: perPage,
+        resourceFilter: resourceFilter || undefined,
+        resources: availableResources.map((definition) => definition.key),
+        locale,
+      }),
+  });
+
+  const partialErrors = Array.isArray(response?.partialErrors)
+    ? response.partialErrors
+    : [];
 
   const resourceLabel = (key) => {
     const definition = RESOURCE_DEFINITIONS.find((item) => item.key === key);

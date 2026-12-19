@@ -1,67 +1,45 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
 import { Breadcrumbs } from '@/components/ui/navigation/Breadcrumbs';
 import { SectionHeading } from '@/components/ui/SectionHeading';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
+import { CategoryGridSkeleton } from '@/components/ui/skeletons/CategoryGridSkeleton';
+import { RefreshingIndicator } from '@/components/ui/feedback/RefreshingIndicator';
 import { Icon } from '@/components/icons';
-import { categoryService } from '@/services/catalog';
+import { useQuery } from '@/hooks/useQuery';
+import { getCategoryName, getTranslation } from '@/lib/product';
 import {
-  getCategoryName,
-  getTranslation,
-} from '@/lib/product';
+  CATEGORIES_STALE_TIME,
+  categoriesPersistConfig,
+  queryKeys,
+} from '@/lib/query-keys';
+import { categoryService } from '@/services/catalog';
 
 export function CategoriesPage() {
   const locale = useLocale();
   const t = useTranslations('catalog');
   const tNav = useTranslations('navigation');
+  const tCommon = useTranslations('common');
 
-  const [categories, setCategories] = useState([]);
-  const [status, setStatus] = useState('loading');
-  const requestRef = useRef(null);
+  const {
+    data: response,
+    status,
+    isRefreshing,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.publicCategories(locale),
+    queryFn: ({ signal }) => categoryService.list({ signal }),
+    staleTime: CATEGORIES_STALE_TIME,
+    persist: categoriesPersistConfig(locale),
+  });
 
-  const loadCategories = useCallback(() => {
-    requestRef.current?.abort();
-
-    const controller = new AbortController();
-    requestRef.current = controller;
-
-    categoryService
-      .list({ signal: controller.signal })
-      .then((response) => {
-        if (controller.signal.aborted) return;
-
-        setCategories(Array.isArray(response?.data) ? response.data : []);
-        setStatus('ready');
-      })
-      .catch((error) => {
-        if (controller.signal.aborted || error?.kind === 'cancelled') return;
-
-        setCategories([]);
-        setStatus('error');
-      })
-      .finally(() => {
-        if (requestRef.current === controller) {
-          requestRef.current = null;
-        }
-      });
-  }, []);
-
-  useEffect(() => {
-    loadCategories();
-
-    return () => {
-      requestRef.current?.abort();
-      requestRef.current = null;
-    };
-  }, [loadCategories]);
+  const categories = Array.isArray(response?.data) ? response.data : [];
 
   const handleRetry = () => {
-    setStatus('loading');
-    loadCategories();
+    refetch();
   };
 
   const breadcrumbItems = [
@@ -84,15 +62,16 @@ export function CategoriesPage() {
       />
 
       <div className="mt-10">
+        {isRefreshing && (
+          <div className="mb-4">
+            <RefreshingIndicator label={tCommon('refreshing')} />
+          </div>
+        )}
+
         {status === 'loading' && (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 6 }, (_, index) => (
-              <div
-                key={index}
-                className="h-40 animate-pulse rounded-2xl border border-border bg-surface-sunken motion-reduce:animate-none"
-                aria-hidden="true"
-              />
-            ))}
+          <div role="status" aria-label={tCommon('loading')}>
+            <CategoryGridSkeleton count={6} className="gap-5" />
+            <span className="sr-only">{tCommon('loading')}</span>
           </div>
         )}
 
