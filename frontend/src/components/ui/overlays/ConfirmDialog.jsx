@@ -17,6 +17,7 @@ export function ConfirmDialog({
   icon,
   closeOnOverlay = true,
   className = '',
+  footerClassName = 'justify-end',
 }) {
   const body = description || message;
 
@@ -32,7 +33,7 @@ export function ConfirmDialog({
       closeOnEscape={!isLoading}
       className={className}
       footer={
-        <div className="flex justify-end gap-3">
+        <div className={`flex gap-3 ${footerClassName}`}>
           <Button variant="ghost" onClick={onClose} disabled={isLoading}>
             {cancelText}
           </Button>

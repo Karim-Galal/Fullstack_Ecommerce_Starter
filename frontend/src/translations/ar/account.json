@@ -120,6 +120,21 @@
     "deleteConfirmationRequired": "أكّد أنك تفهم أن هذا الإجراء لا يمكن التراجع عنه.",
     "deleteSubmit": "حذف حسابي",
     "deleting": "جارٍ الحذف...",
-    "accountDeleted": "تم حذف حسابك."
+    "accountDeleted": "تم حذف حسابك.",
+    "securityTitle": "الأمان",
+    "securityDescription": "راجع المتصفح المسجّل عليه الدخول وأدر الوصول إلى حسابك.",
+    "currentBrowserTitle": "هذا المتصفح",
+    "currentBrowserBadge": "مسجّل الدخول",
+    "currentBrowserDescription": "أنت مسجّل الدخول على هذا المتصفح. هذه الجلسة ليست رمز وصول API ولا تظهر في القائمة أدناه.",
+    "otherDevicesTitle": "الأجهزة الأخرى",
+    "otherDevicesDescription": "سجّل الخروج من جلسات المتصفح الأخرى وألغِ رموز الوصول التي لم تعد تستخدمها. يبقى هذا المتصفح مسجّلًا.",
+    "apiTokensTitle": "رموز وصول API",
+    "apiTokensDescription": "تتيح رموز API للتطبيقات أو الأجهزة التي تمنحها إذنًا بالوصول إلى حسابك خارج هذا المتصفح. وهي منفصلة عن جلسة متصفحك الحالية.",
+    "apiTokensLoading": "جارٍ تحميل رموز API...",
+    "apiTokensLoadError": "تعذر تحميل رموز API",
+    "noApiTokens": "لا توجد رموز API نشطة.",
+    "revokeApiTokenTitle": "إلغاء رمز API؟",
+    "revokeApiTokenText": "سيفقد التطبيق أو الجهاز الذي يستخدم هذا الرمز الوصول إلى حسابك.",
+    "apiTokenRevoked": "تم إلغاء رمز API."
   }
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
@@ -8,7 +9,6 @@ import { SectionHeading } from '@/components/ui/SectionHeading';
 import { EmptyState } from '@/components/ui/data-display/EmptyState';
 import { PageSkeleton } from '@/components/ui/skeletons/PageSkeleton';
 import { Icon } from '@/components/icons';
-import { AccountSettings } from '@/components/account/AccountSettings';
 import { useAuthStore } from '@/stores/authStore';
 import { useIsMounted } from '@/lib/use-mounted';
 
@@ -22,6 +22,28 @@ export function AccountPage() {
   const logout = useAuthStore((state) => state.logout);
 
   const mounted = useIsMounted();
+
+  // Verification links still return from the backend to /account with an
+  // email_change flag. Forward it to the dedicated settings page, which owns
+  // the email-change feedback and URL cleanup.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const url = new URL(window.location.href);
+    const status = url.searchParams.get('email_change');
+
+    if (!status) return;
+
+    const params = new URLSearchParams();
+    params.set('email_change', status);
+    url.searchParams.forEach((value, key) => {
+      if (key !== 'email_change') params.append(key, value);
+    });
+
+    window.location.replace(
+      `/${locale}/account/settings?${params.toString()}${url.hash}`,
+    );
+  }, [locale]);
 
   const breadcrumbItems = [
     { href: `/${locale}`, label: tNav('home') },
@@ -78,6 +100,12 @@ export function AccountPage() {
       title: t('wishlist'),
       description: t('savedPieces'),
     },
+    {
+      href: `/${locale}/account/settings`,
+      icon: 'settings',
+      title: t('settings.title'),
+      description: t('settings.description'),
+    },
   ];
 
   return (
@@ -132,32 +160,10 @@ export function AccountPage() {
               <p className="mt-2 text-sm text-text-secondary">
                 {card.description}
               </p>
-              <span className="mt-5 inline-flex items-center gap-2 text-sm font-medium text-text-primary">
-                {t('open')}
-                <Icon
-                  name="arrowRight"
-                  size="sm"
-                  className="rtl:rotate-180"
-                />
-              </span>
             </Link>
           ))}
         </div>
       </div>
-
-      <section
-        aria-labelledby="account-settings-heading"
-        className="mt-12 border-t border-border pt-10"
-      >
-        <h2
-          id="account-settings-heading"
-          className="text-xl font-medium tracking-[-0.01em] text-text-primary sm:text-2xl"
-        >
-          {t('settings.title')}
-        </h2>
-
-        <AccountSettings cardHeadingLevel="h3" className="mt-6" />
-      </section>
     </div>
   );
 }

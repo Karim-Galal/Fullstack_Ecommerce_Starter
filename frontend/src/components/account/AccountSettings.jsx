@@ -57,6 +57,12 @@ function formatDate(value, locale) {
   }).format(date);
 }
 
+function isLegacyUnusedWebToken(token) {
+  const name = typeof token?.name === 'string' ? token.name.trim().toLowerCase() : '';
+
+  return name === 'web' && !token?.last_used_at;
+}
+
 function SettingsCard({
   id,
   title,
@@ -96,6 +102,8 @@ export function AccountSettings({
   const locale = useLocale();
   const router = useRouter();
   const { toast } = useToast();
+  const formClassName = 'w-full space-y-4';
+  const actionRowClassName = 'flex flex-wrap justify-start gap-3';
 
   const user = useAuthStore((state) => state.user);
   const userId = user?.id ?? null;
@@ -152,6 +160,7 @@ export function AccountSettings({
     : Array.isArray(tokensResponse?.data)
       ? tokensResponse.data
       : [];
+  const visibleTokens = tokens.filter((token) => !isLegacyUnusedWebToken(token));
 
   // Restore non-sensitive profile/email drafts once per user before enabling
   // draft writes, so empty initial state never clears a stored draft.
@@ -476,7 +485,7 @@ export function AccountSettings({
       setTokenToRevoke(null);
       toast({
         variant: 'success',
-        description: response?.message || t('tokenRevoked'),
+        description: response?.message || t('apiTokenRevoked'),
       });
     } catch (error) {
       toast({
@@ -601,7 +610,7 @@ export function AccountSettings({
       >
         <form
           onSubmit={handleProfileSubmit}
-          className="max-w-xl space-y-4"
+          className={formClassName}
           aria-busy={profileSaving}
         >
           {profileError && (
@@ -628,7 +637,7 @@ export function AccountSettings({
             disabled={profileSaving}
           />
 
-          <div className="flex justify-end">
+          <div className={actionRowClassName}>
             <Button
               type="submit"
               loading={profileSaving}
@@ -699,7 +708,7 @@ export function AccountSettings({
 
           <form
             onSubmit={handleEmailSubmit}
-            className="max-w-xl space-y-4"
+            className={formClassName}
             aria-busy={emailSaving}
           >
             <Input
@@ -742,7 +751,7 @@ export function AccountSettings({
               </p>
             )}
 
-            <div className="flex justify-end">
+            <div className={actionRowClassName}>
               <Button
                 type="submit"
                 loading={emailSaving}
@@ -763,7 +772,7 @@ export function AccountSettings({
       >
         <form
           onSubmit={handlePasswordSubmit}
-          className="max-w-xl space-y-4"
+          className={formClassName}
           aria-busy={passwordSaving}
         >
           {passwordError && (
@@ -833,7 +842,7 @@ export function AccountSettings({
             disabled={passwordSaving}
           />
 
-          <div className="flex justify-end">
+          <div className={actionRowClassName}>
             <Button
               type="submit"
               loading={passwordSaving}
@@ -846,119 +855,180 @@ export function AccountSettings({
       </SettingsCard>
 
       <SettingsCard
-        id="account-tokens-title"
-        title={t('tokensTitle')}
-        description={t('tokensDescription')}
+        id="account-security-title"
+        title={t('securityTitle')}
+        description={t('securityDescription')}
         headingLevel={cardHeadingLevel}
       >
-        <div className="space-y-4">
-          {tokensRefreshing && tokensStatus === 'ready' && (
-            <div className="flex justify-end">
-              <RefreshingIndicator label={tCommon('refreshing')} />
-            </div>
-          )}
-
-          {tokensStatus === 'loading' && (
-            <div role="status" aria-label={t('tokensLoading')}>
-              <ListSkeleton items={3} lines={2} avatar={false} />
-              <span className="sr-only">{t('tokensLoading')}</span>
-            </div>
-          )}
-
-          {tokensStatus === 'error' && (
-            <Alert
-              variant="destructive"
-              title={t('tokensLoadError')}
-              description={getApiErrorMessage(tokensError, tCommon)}
+          <div className="space-y-6">
+            <section
+              aria-labelledby="account-current-browser-title"
+              className="rounded-lg border border-border bg-surface-sunken p-4 sm:p-5"
             >
-              <Button variant="outline" size="sm" onClick={refetchTokens}>
-                {tCommon('retry')}
-              </Button>
-            </Alert>
-          )}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3
+                  id="account-current-browser-title"
+                  className="text-base font-semibold text-text-primary"
+                >
+                  {t('currentBrowserTitle')}
+                </h3>
+                <Badge variant="success" size="sm">
+                  {t('currentBrowserBadge')}
+                </Badge>
+              </div>
+              <p className="mt-2 text-sm leading-6 text-text-secondary">
+                {t('currentBrowserDescription')}
+              </p>
+            </section>
 
-          {tokensStatus === 'ready' && tokens.length === 0 && (
-            <p className="text-sm text-text-secondary">{t('noTokens')}</p>
-          )}
+            <section
+              aria-labelledby="account-other-devices-title"
+              className="space-y-3"
+            >
+              <div>
+                <h3
+                  id="account-other-devices-title"
+                  className="text-base font-semibold text-text-primary"
+                >
+                  {t('otherDevicesTitle')}
+                </h3>
+                <p className="mt-1 text-sm leading-6 text-text-secondary">
+                  {t('otherDevicesDescription')}
+                </p>
+              </div>
 
-          {tokensStatus === 'ready' && tokens.length > 0 && (
-            <ul className="divide-y divide-border rounded-lg border border-border">
-              {tokens.map((token) => {
-                const created = formatDate(token.created_at, locale);
-                const lastUsed = formatDate(token.last_used_at, locale);
-
-                return (
-                  <li
-                    key={token.id}
-                    className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+              {tokensStatus === 'ready' && (
+                <div className={actionRowClassName}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setRevokeOthersOpen(true)}
                   >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="break-all text-sm font-medium text-text-primary">
-                          {token.name}
-                        </span>
-                        {token.is_current && (
-                          <Badge variant="primary" size="sm">
-                            {t('currentDevice')}
-                          </Badge>
+                    {t('revokeOthers')}
+                  </Button>
+                </div>
+              )}
+            </section>
+
+            <section
+              aria-labelledby="account-api-tokens-title"
+              className="space-y-3"
+            >
+              <div>
+                <h3
+                  id="account-api-tokens-title"
+                  className="text-base font-semibold text-text-primary"
+                >
+                  {t('apiTokensTitle')}
+                </h3>
+                <p className="mt-1 text-sm leading-6 text-text-secondary">
+                  {t('apiTokensDescription')}
+                </p>
+              </div>
+
+              {tokensRefreshing && tokensStatus === 'ready' && (
+                <div className={actionRowClassName}>
+                  <RefreshingIndicator label={tCommon('refreshing')} />
+                </div>
+              )}
+
+              {tokensStatus === 'loading' && (
+                <div role="status" aria-label={t('apiTokensLoading')}>
+                  <ListSkeleton items={3} lines={2} avatar={false} />
+                  <span className="sr-only">{t('apiTokensLoading')}</span>
+                </div>
+              )}
+
+              {tokensStatus === 'error' && (
+                <Alert
+                  variant="destructive"
+                  title={t('apiTokensLoadError')}
+                  description={getApiErrorMessage(tokensError, tCommon)}
+                >
+                  <Button variant="outline" size="sm" onClick={refetchTokens}>
+                    {tCommon('retry')}
+                  </Button>
+                </Alert>
+              )}
+
+              {tokensStatus === 'ready' && visibleTokens.length === 0 && (
+                <p className="text-sm text-text-secondary">
+                  {t('noApiTokens')}
+                </p>
+              )}
+
+              {tokensStatus === 'ready' && visibleTokens.length > 0 && (
+                <ul className="divide-y divide-border rounded-lg border border-border">
+                  {visibleTokens.map((token) => {
+                    const created = formatDate(token.created_at, locale);
+                    const lastUsed = formatDate(token.last_used_at, locale);
+
+                    return (
+                      <li key={token.id} className="flex flex-col gap-3 p-4">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="break-all text-sm font-medium text-text-primary">
+                              {token.name}
+                            </span>
+                            {token.is_current && (
+                              <Badge variant="primary" size="sm">
+                                {t('currentDevice')}
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="mt-1 text-xs text-text-tertiary">
+                            {created
+                              ? t('tokenCreated', { date: created })
+                              : null}
+                          </p>
+                          <p className="text-xs text-text-tertiary">
+                            {lastUsed
+                              ? t('tokenLastUsed', { date: lastUsed })
+                              : t('tokenNeverUsed')}
+                          </p>
+                        </div>
+
+                        {!token.is_current && (
+                          <div className={actionRowClassName}>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setTokenToRevoke(token)}
+                            >
+                              {t('revoke')}
+                            </Button>
+                          </div>
                         )}
-                      </div>
-                      <p className="mt-1 text-xs text-text-tertiary">
-                        {created
-                          ? t('tokenCreated', { date: created })
-                          : null}
-                      </p>
-                      <p className="text-xs text-text-tertiary">
-                        {lastUsed
-                          ? t('tokenLastUsed', { date: lastUsed })
-                          : t('tokenNeverUsed')}
-                      </p>
-                    </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
 
-                    {!token.is_current && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setTokenToRevoke(token)}
-                      >
-                        {t('revoke')}
-                      </Button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {tokensStatus === 'ready' && (
-            <div className="flex justify-end">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setRevokeOthersOpen(true)}
+            <section
+              aria-labelledby="account-delete-title"
+              className="rounded-lg border border-error/40 p-4 sm:p-5"
+            >
+              <h3
+                id="account-delete-title"
+                className="text-base font-semibold text-text-primary"
               >
-                {t('revokeOthers')}
-              </Button>
-            </div>
-          )}
-        </div>
-      </SettingsCard>
-
-      <SettingsCard
-        id="account-delete-title"
-        title={t('dangerTitle')}
-        description={t('dangerDescription')}
-        tone="danger"
-        headingLevel={cardHeadingLevel}
-      >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="max-w-xl text-sm leading-6 text-text-secondary">
-            {t('dangerNote')}
-          </p>
-          <Button variant="destructive" onClick={openDeleteDialog}>
-            {t('deleteAccount')}
-          </Button>
-        </div>
+                {t('dangerTitle')}
+              </h3>
+              <p className="mt-1 text-sm leading-6 text-text-secondary">
+                {t('dangerDescription')}
+              </p>
+              <p className="mt-3 text-sm leading-6 text-text-secondary">
+                {t('dangerNote')}
+              </p>
+              <div className={`mt-4 ${actionRowClassName}`}>
+                <Button variant="destructive" onClick={openDeleteDialog}>
+                  {t('deleteAccount')}
+                </Button>
+              </div>
+            </section>
+          </div>
       </SettingsCard>
 
       <ConfirmDialog
@@ -967,13 +1037,14 @@ export function AccountSettings({
           if (!revokingToken) setTokenToRevoke(null);
         }}
         onConfirm={handleRevokeToken}
-        title={t('revokeTokenTitle')}
-        description={t('revokeTokenText')}
+        title={t('revokeApiTokenTitle')}
+        description={t('revokeApiTokenText')}
         confirmText={t('revoke')}
         cancelText={tCommon('cancel')}
         variant="destructive"
         isLoading={revokingToken}
         icon="lock"
+        footerClassName="flex-wrap justify-start"
       />
 
       <ConfirmDialog
@@ -989,6 +1060,7 @@ export function AccountSettings({
         variant="destructive"
         isLoading={revokingOthers}
         icon="lock"
+        footerClassName="flex-wrap justify-start"
       />
 
       <Dialog
@@ -999,7 +1071,7 @@ export function AccountSettings({
         closeOnOverlay={!deleting}
         closeOnEscape={!deleting}
         footer={
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:flex-wrap sm:justify-start">
             <Button
               variant="ghost"
               onClick={closeDeleteDialog}

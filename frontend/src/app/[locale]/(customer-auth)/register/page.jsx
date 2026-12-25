@@ -53,7 +53,6 @@ export default function RegisterPage() {
         name: formData.name,
         email: formData.email,
         password: formData.password,
-        device_name: 'web',
       });
 
       setUser(response.user);

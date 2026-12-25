@@ -35,7 +35,6 @@ export default function LoginPage() {
       const response = await authService.login({
         email,
         password,
-        device_name: 'web',
         remember: rememberMe,
       });
 

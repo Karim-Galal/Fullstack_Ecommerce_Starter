@@ -120,6 +120,21 @@
     "deleteConfirmationRequired": "Confirm that you understand this action cannot be undone.",
     "deleteSubmit": "Delete my account",
     "deleting": "Deleting...",
-    "accountDeleted": "Your account has been deleted."
+    "accountDeleted": "Your account has been deleted.",
+    "securityTitle": "Security",
+    "securityDescription": "Review your signed-in browser and manage access to your account.",
+    "currentBrowserTitle": "This browser",
+    "currentBrowserBadge": "Signed in",
+    "currentBrowserDescription": "You are signed in on this browser. This session is not an API token and is not listed below.",
+    "otherDevicesTitle": "Other devices",
+    "otherDevicesDescription": "Sign out of other browser sessions and revoke access tokens you no longer use. This browser stays signed in.",
+    "apiTokensTitle": "API access tokens",
+    "apiTokensDescription": "API tokens let apps or devices you authorize access your account outside this browser. They are separate from your current browser session.",
+    "apiTokensLoading": "Loading API tokens...",
+    "apiTokensLoadError": "Unable to load API tokens",
+    "noApiTokens": "No active API tokens.",
+    "revokeApiTokenTitle": "Revoke API token?",
+    "revokeApiTokenText": "The app or device using this token will lose access to your account.",
+    "apiTokenRevoked": "API token revoked."
   }
 }
